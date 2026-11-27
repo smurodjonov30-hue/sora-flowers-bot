@@ -1,8 +1,7 @@
-import os, json, hmac, hashlib, time, sqlite3, base64
+import os, json, hmac, hashlib, time, sqlite3
 from urllib.parse import parse_qsl
 from pathlib import Path
 from fastapi import FastAPI, Header, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from dotenv import load_dotenv
@@ -11,44 +10,71 @@ load_dotenv()
 
 BASE=Path(__file__).parent
 BOT_TOKEN=os.getenv('BOT_TOKEN','')
-# Guruh ID default qiymati; Render Environment'dagi ADMIN_CHAT_ID uni almashtirishi mumkin.
-ADMIN_CHAT_ID=os.getenv('ADMIN_CHAT_ID','-5536490707')
+ADMIN_CHAT_ID=os.getenv('ADMIN_CHAT_ID','')
 BOT_USERNAME=os.getenv('BOT_USERNAME','')
 WEBAPP_URL=os.getenv('WEBAPP_URL','')
 WEBHOOK_SECRET=os.getenv('WEBHOOK_SECRET','')
 DB=BASE/'orders.sqlite3'
 app=FastAPI(title='Sora Flowers Mini App')
-# Mini App Netlify frontend calls the Render API from a different origin.
-# Without CORS middleware, Safari/Telegram WebView blocks order POST preflight.
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[WEBAPP_URL.rstrip('/'), 'https://sora-flower.netlify.app'],
-    allow_origin_regex=r'https://[a-zA-Z0-9-]+\.netlify\.app',
-    allow_credentials=False,
-    allow_methods=['GET', 'POST', 'OPTIONS'],
-    allow_headers=['*'],
-    max_age=86400,
-)
 
 class Customer(BaseModel):
     name:str=Field(min_length=2,max_length=100)
     phone:str=Field(min_length=9,max_length=25)
     address:str=Field(min_length=5,max_length=500)
     delivery_time:str=''
+    note:str=''
+    latitude:float|None=None
+    longitude:float|None=None
 class Item(BaseModel):
     name:str
     qty:int=Field(ge=1,le=30)
     price:int=Field(ge=0)
 class Order(BaseModel):
     customer:Customer
+    delivery_method:str='standard'
     payment_method:str='cash'
     items:list[Item]
     total:int=Field(ge=0)
-    proof_image:str=''
+
+DELIVERY_FEES={'standard':20000,'express':30000,'bts':43750}
+DELIVERY_LABELS={'standard':'Standard','express':'Tezkor','bts':'BTS pochta'}
 
 def init_db():
     with sqlite3.connect(DB) as c:
-        c.execute("CREATE TABLE IF NOT EXISTS orders(id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT DEFAULT CURRENT_TIMESTAMP, telegram_user_id TEXT, customer_name TEXT, phone TEXT, address TEXT, delivery_time TEXT, payment_method TEXT, items_json TEXT, total INTEGER, status TEXT DEFAULT 'new')")
+        c.execute("""CREATE TABLE IF NOT EXISTS orders(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            telegram_user_id TEXT, customer_name TEXT, phone TEXT, address TEXT,
+            delivery_time TEXT, payment_method TEXT, items_json TEXT, total INTEGER,
+            status TEXT DEFAULT 'new', delivery_method TEXT DEFAULT 'standard',
+            delivery_fee INTEGER DEFAULT 0, note TEXT DEFAULT '',
+            latitude REAL, longitude REAL)""")
+        existing={row[1] for row in c.execute("PRAGMA table_info(orders)").fetchall()}
+        migrations={
+            'delivery_method':"ALTER TABLE orders ADD COLUMN delivery_method TEXT DEFAULT 'standard'",
+            'delivery_fee':"ALTER TABLE orders ADD COLUMN delivery_fee INTEGER DEFAULT 0",
+            'note':"ALTER TABLE orders ADD COLUMN note TEXT DEFAULT ''",
+            'latitude':"ALTER TABLE orders ADD COLUMN latitude REAL",
+            'longitude':"ALTER TABLE orders ADD COLUMN longitude REAL",
+        }
+        for col,sql in migrations.items():
+            if col not in existing:c.execute(sql)
+
+def load_catalog():
+    # ZIP catalog is embedded in index.html; also support a standalone catalog.json.
+    catalog_file=BASE/'catalog.json'
+    if catalog_file.exists():
+        return json.loads(catalog_file.read_text('utf-8'))
+    html_file=BASE/'index.html'
+    if not html_file.exists():
+        html_file=BASE/'static'/'index.html'
+    if not html_file.exists():
+        raise RuntimeError('Katalog topilmadi: index.html mavjud emas')
+    html=html_file.read_text('utf-8')
+    import re
+    match=re.search(r'<script id="data" type="application/json">([\s\S]*?)</script>',html)
+    if not match:
+        raise RuntimeError('index.html ichida katalog ma’lumoti topilmadi')
+    return json.loads(match.group(1))
 init_db()
 
 def verify_init_data(raw:str):
@@ -65,56 +91,33 @@ def verify_init_data(raw:str):
     try: return json.loads(pairs.get('user','{}'))
     except Exception: return None
 
-async def _check_telegram_response(response):
-    response.raise_for_status()
-    try:
-        result = response.json()
-    except ValueError as exc:
-        raise RuntimeError('Telegram notoʻgʻri javob qaytardi') from exc
-    if not result.get('ok'):
-        raise RuntimeError(result.get('description', 'Telegram API xatosi'))
-    return result.get('result')
-
 async def notify_admin(text):
-    if not BOT_TOKEN:
-        raise RuntimeError('BOT_TOKEN Render Environment’da sozlanmagan')
-    if not ADMIN_CHAT_ID:
-        raise RuntimeError('ADMIN_CHAT_ID sozlanmagan')
-    async with httpx.AsyncClient(timeout=20) as client:
-        response = await client.post(
+    if not BOT_TOKEN or not ADMIN_CHAT_ID:
+        raise RuntimeError('BOT_TOKEN yoki ADMIN_CHAT_ID sozlanmagan')
+    async with httpx.AsyncClient(timeout=12) as client:
+        r = await client.post(
             f'https://api.telegram.org/bot{BOT_TOKEN}/sendMessage',
-            json={'chat_id':ADMIN_CHAT_ID,'text':text}
+            json={'chat_id': ADMIN_CHAT_ID, 'text': text}
         )
-        return await _check_telegram_response(response)
-
-async def notify_admin_photo(text, image_bytes):
-    if not BOT_TOKEN:
-        raise RuntimeError('BOT_TOKEN Render Environment’da sozlanmagan')
-    if not ADMIN_CHAT_ID:
-        raise RuntimeError('ADMIN_CHAT_ID sozlanmagan')
-    async with httpx.AsyncClient(timeout=30) as client:
-        response = await client.post(
-            f'https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto',
-            data={'chat_id':ADMIN_CHAT_ID,'caption':text},
-            files={'photo':('payment-proof.jpg',image_bytes,'image/jpeg')}
-        )
-        return await _check_telegram_response(response)
+        r.raise_for_status()
+        data = r.json()
+        if not data.get('ok'):
+            raise RuntimeError(data.get('description', 'Telegram xabar yuborilmadi'))
+        return data.get('result')
 
 @app.get('/api/health')
 def health(): return {'ok':True,'service':'Sora Flowers'}
 
-START_TEXT = (
-    "🌿 <b>SORA FLOWERS</b> ga xush kelibsiz!\n\n"
+START_TEXT = ("🌿 SORA FLOWERS ga xush kelibsiz!\n\n"
     "Assalomu alaykum! 💚\n\n"
     "Biz sizga uyingiz va ofisingiz uchun turli xil chiroyli xona gullarini taklif qilamiz.\n\n"
     "🌱 Sifatli va saralangan gullar\n"
     "🎁 Sovg‘a uchun ajoyib tanlov\n"
     "🚚 Yetkazib berish xizmati mavjud\n\n"
-    "📍 <b>Manzil:</b> Toshkent shahri, Chorsu bozori\n\n"
-    "📞 <b>Aloqa:</b> <a href=\"tel:+998946282004\">+998 94 628 20 04</a>\n\n"
+    "📍 Manzil: Toshkent shahri, Chorsu bozori\n"
+    "📞 Aloqa: +998 94 628 20 04\n\n"
     "🛍 Katalogimizni ko‘ring, o‘zingizga yoqqan gulni tanlang va buyurtma bering!\n\n"
-    "<b>SORA FLOWERS — Tabiat go‘zalligi sizning uyingizda!</b>"
-)
+    "SORA FLOWERS — Tabiat go‘zalligi sizning uyingizda!")
 
 async def telegram_call(method, payload):
     if not BOT_TOKEN:
@@ -127,39 +130,6 @@ async def telegram_call(method, payload):
             raise RuntimeError(data.get('description','Telegram API xatosi'))
         return data.get('result')
 
-@app.on_event('startup')
-async def register_telegram_webhook():
-    # Render'dagi xizmat ishga tushganda Telegram webhook manzilini avtomatik sozlaydi.
-    if not BOT_TOKEN:
-        print('BOT_TOKEN sozlanmagan: Telegram webhook ulanmaydi')
-        return
-    base_url = os.getenv('RENDER_EXTERNAL_URL', 'https://sora-flowers-bot.onrender.com').rstrip('/')
-    payload = {'url': base_url + '/telegram/webhook'}
-    if WEBHOOK_SECRET:
-        payload['secret_token'] = WEBHOOK_SECRET
-    try:
-        async with httpx.AsyncClient(timeout=20) as client:
-            response = await client.post(
-                f'https://api.telegram.org/bot{BOT_TOKEN}/setWebhook',
-                json=payload
-            )
-            response.raise_for_status()
-            result = response.json()
-            if result.get('ok'):
-                print('Telegram webhook muvaffaqiyatli sozlandi:', payload['url'])
-            else:
-                print('Telegram webhook xatosi:', result.get('description', 'Noma’lum xato'))
-            if WEBAPP_URL:
-                menu_response = await client.post(
-                    f'https://api.telegram.org/bot{BOT_TOKEN}/setChatMenuButton',
-                    json={'menu_button': {'type': 'web_app', 'text': 'Open', 'web_app': {'url': WEBAPP_URL}}}
-                )
-                menu_response.raise_for_status()
-                print('Telegram Open menyusi bir xil Mini App manziliga sozlandi')
-    except Exception as exc:
-        print('Telegram webhook sozlashda xato:', str(exc))
-
-
 @app.post('/telegram/webhook')
 async def telegram_webhook(update: dict, x_telegram_bot_api_secret_token: str = Header(default='')):
     if WEBHOOK_SECRET and not hmac.compare_digest(WEBHOOK_SECRET, x_telegram_bot_api_secret_token):
@@ -170,28 +140,21 @@ async def telegram_webhook(update: dict, x_telegram_bot_api_secret_token: str = 
     text_in = message.get('text','').strip()
     if text_in.startswith('/start'):
         chat_id = message['chat']['id']
-        keyboard = {'inline_keyboard': [[{'text':'🛍 Katalogni ko‘rish','web_app':{'url':WEBAPP_URL}}]]}
-        await telegram_call('sendMessage', {'chat_id':chat_id,'text':START_TEXT,'parse_mode':'HTML','reply_markup':keyboard})
+        keyboard = {'inline_keyboard': [[{'text':'🛍 Katalogni ko‘rish','web_app':{'url':WEBAPP_URL}}],
+            [{'text':'📞 Biz bilan bog‘lanish','url':'https://wa.me/998946282004'}]]}
+        await telegram_call('sendMessage', {'chat_id':chat_id,'text':START_TEXT,'reply_markup':keyboard})
     return {'ok': True}
 
 @app.post('/api/orders')
 async def create_order(order:Order, x_telegram_init_data:str=Header(default='')):
     user=verify_init_data(x_telegram_init_data)
     if not user: raise HTTPException(401,'Telegram foydalanuvchisi tasdiqlanmadi. Mini App ichidan qayta kiring.')
-    if order.payment_method not in ('cash','click','payme'):
-        raise HTTPException(400,'Toʻlov usuli notoʻgʻri.')
-    proof_bytes=None
-    if order.payment_method in ('click','payme'):
-        if not order.proof_image.startswith('data:image/'):
-            raise HTTPException(400,'Toʻlov skrinshotini yuklang.')
-        try:
-            encoded=order.proof_image.split(',',1)[1]
-            proof_bytes=base64.b64decode(encoded,validate=True)
-        except Exception:
-            raise HTTPException(400,'Skrinshot fayli notoʻgʻri.')
-        if len(proof_bytes)>8*1024*1024:
-            raise HTTPException(413,'Skrinshot 8 MB dan kichik boʻlishi kerak.')
-    catalog=json.loads((BASE/'catalog.json').read_text('utf-8'))
+    if order.delivery_method not in DELIVERY_FEES:
+        raise HTTPException(400,'Yetkazib berish turini tanlang.')
+    if order.payment_method not in ('cash','card_transfer'):
+        raise HTTPException(400,'To‘lov usuli noto‘g‘ri.')
+    fee=DELIVERY_FEES[order.delivery_method]
+    catalog=load_catalog()
     by_name={p.get('name'):int(p.get('price') or 0) for p in catalog.get('items',[])}
     calc=0
     safe_items=[]
@@ -201,33 +164,34 @@ async def create_order(order:Order, x_telegram_init_data:str=Header(default=''))
         if price<=0: raise HTTPException(400,'Mahsulot narxi hali belgilanmagan: '+it.name)
         calc+=price*it.qty
         safe_items.append({'name':it.name,'qty':it.qty,'price':price})
-    if calc!=order.total: raise HTTPException(400,'Buyurtma summasi mos kelmadi. Sahifani yangilang.')
-    # Avval buyurtmani pending holatda saqlaymiz. Telegram tasdigʻisiz frontendga
-    # muvaffaqiyat javobi qaytarilmaydi.
+    expected_total=calc+fee
+    if expected_total!=order.total: raise HTTPException(400,'Buyurtma summasi mos kelmadi. Sahifani yangilang.')
     with sqlite3.connect(DB) as c:
-        cur=c.execute('INSERT INTO orders(telegram_user_id,customer_name,phone,address,delivery_time,payment_method,items_json,total,status) VALUES(?,?,?,?,?,?,?,?,?)',
-            (str(user.get('id','')),order.customer.name,order.customer.phone,order.customer.address,order.customer.delivery_time,order.payment_method,json.dumps(safe_items,ensure_ascii=False),calc,'telegram_pending'))
+        cur=c.execute('''INSERT INTO orders(
+            telegram_user_id,customer_name,phone,address,delivery_time,payment_method,
+            items_json,total,delivery_method,delivery_fee,note,latitude,longitude)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+            (str(user.get('id','')),order.customer.name,order.customer.phone,
+             order.customer.address,order.customer.delivery_time,order.payment_method,
+             json.dumps(safe_items,ensure_ascii=False),expected_total,order.delivery_method,
+             fee,order.customer.note,order.customer.latitude,order.customer.longitude))
         oid=cur.lastrowid
-    msg=(f'🌿 SORA FLOWERS — YANGI BUYURTMA №{oid}\n\n'+ '\n'.join(f"• {x['name']} × {x['qty']} — {x['price']*x['qty']:,} soʻm" for x in safe_items)+
-         f"\n\nJami: {calc:,} soʻm\nToʻlov: {order.payment_method.upper()}"+(" — chek tekshirilsin" if proof_bytes else " — yetkazilganda naqd")+
-         f"\n\nIsm: {order.customer.name}\nTelefon: {order.customer.phone}\nManzil: {order.customer.address}\nYetkazish: {order.customer.delivery_time or 'Kelishiladi'}\nTelegram ID: {user.get('id','')} ")
+    payment_label='Karta o‘tkazmasi (operator tasdiqlaydi)' if order.payment_method=='card_transfer' else 'Yetkazilganda naqd'
+    coords=(f"\nXarita koordinatasi: {order.customer.latitude}, {order.customer.longitude}"
+            if order.customer.latitude is not None and order.customer.longitude is not None else '')
+    msg=(f'🌿 SORA FLOWERS — YANGI BUYURTMA №{oid}\n\n'+
+         '\n'.join(f"• {x['name']} × {x['qty']} — {x['price']*x['qty']:,} soʻm" for x in safe_items)+
+         f"\n\nMahsulotlar: {calc:,} soʻm\nYetkazib berish ({DELIVERY_LABELS[order.delivery_method]}): {fee:,} soʻm"+
+         f"\nJami: {expected_total:,} soʻm\nToʻlov: {payment_label}"+
+         f"\n\nIsm: {order.customer.name}\nTelefon: {order.customer.phone}"+
+         f"\nManzil: {order.customer.address}{coords}"+
+         f"\nYetkazish vaqti: {order.customer.delivery_time or 'Kelishiladi'}"+
+         f"\nIzoh: {order.customer.note or '—'}\nTelegram ID: {user.get('id','')} ")
     try:
-        if proof_bytes:
-            # Chek bilan buyurtmada rasm va izoh birga yuborilishi shart.
-            await notify_admin_photo(msg,proof_bytes)
-        else:
-            await notify_admin(msg)
+        await notify_admin(msg)
     except Exception as exc:
-        print(f'Buyurtma №{oid}: Telegram guruhiga yuborilmadi:',repr(exc))
-        with sqlite3.connect(DB) as c:
-            c.execute("UPDATE orders SET status='telegram_failed' WHERE id=?",(oid,))
-        raise HTTPException(
-            status_code=502,
-            detail=f'Buyurtma guruhga yuborilmadi. Buyurtma №{oid}. Telegram xatosi: {str(exc)[:300]}'
-        )
-    with sqlite3.connect(DB) as c:
-        c.execute("UPDATE orders SET status='notified' WHERE id=?",(oid,))
-    return {'ok':True,'order_id':oid,'message':'Buyurtma Telegram guruhiga yuborildi'}
+        raise HTTPException(502, 'Buyurtma bazaga saqlandi, lekin admin guruhiga xabar yuborilmadi. Operator bilan bog‘laning.') from exc
+    return {'ok':True,'order_id':oid,'message':'Buyurtma qabul qilindi','delivery_fee':fee,'total':expected_total}
 
 @app.get('/api/my-orders')
 def my_orders(x_telegram_init_data:str=Header(default='')):
