@@ -395,34 +395,77 @@ body{padding-bottom:calc(104px + env(safe-area-inset-bottom,0px))}
 @media(prefers-reduced-motion:reduce){.dock.sf-dock .sf-tab,.dock.sf-dock .sf-tab-label{transition:none!important}}
 </style>
 
-<style id="sf-wave-navigation">
-/* Soft wave-like page transition; avoids layout-heavy animation */
-#app.sf-page-changing > header,
-#app.sf-page-changing > main,
-#app.sf-page-changing > .pad,
-#app.sf-page-changing > .sec,
-#app.sf-page-changing > .grid,
-#app.sf-page-changing > .info { animation: sfWaveEnter .42s cubic-bezier(.22,.75,.25,1) both; }
-@keyframes sfWaveEnter {
-  0% { opacity:0; transform:translate3d(0,12px,0); clip-path:inset(0 0 18% 0 round 26px); }
-  55% { opacity:1; transform:translate3d(0,-2px,0); clip-path:inset(0 0 0 0 round 18px); }
-  100% { opacity:1; transform:translate3d(0,0,0); clip-path:inset(0 0 0 0 round 0); }
+
+
+<style id="sf-v64-fixes">
+/* Wave-like motion is limited to the active bottom-navigation item only. */
+.dock.sf-dock .sf-tab{overflow:hidden;isolation:isolate;transition:background-color .24s ease,color .24s ease,box-shadow .24s ease,transform .24s ease}
+.dock.sf-dock .sf-tab::before{content:"";position:absolute;z-index:0;left:-20%;right:-20%;bottom:-85%;height:150%;border-radius:50%;background:radial-gradient(ellipse at 50% 0%,rgba(255,255,255,.42),rgba(255,255,255,0) 68%);opacity:0;pointer-events:none}
+.dock.sf-dock .sf-tab-icon,.dock.sf-dock .sf-tab-label{position:relative;z-index:1}
+.dock.sf-dock .sf-tab.is-active::before{animation:sfNavWave .52s cubic-bezier(.2,.7,.2,1) both}
+.dock.sf-dock .sf-tab.is-active .sf-tab-icon{animation:sfNavIcon .36s cubic-bezier(.2,.8,.2,1) both}
+@keyframes sfNavWave{0%{transform:translateY(55%) scaleX(.55);opacity:0}45%{opacity:1}100%{transform:translateY(-38%) scaleX(1.08);opacity:0}}
+@keyframes sfNavIcon{0%{transform:translateY(4px) scale(.92)}65%{transform:translateY(-1px) scale(1.04)}100%{transform:translateY(0) scale(1)}}
+@media(prefers-reduced-motion:reduce){.dock.sf-dock .sf-tab,.dock.sf-dock .sf-tab::before,.dock.sf-dock .sf-tab.is-active .sf-tab-icon{animation:none!important;transition:none!important}}
+/* Featured products now follow the catalog's vertical two-column layout. */
+.sf-featured-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;padding:12px 16px 18px;min-width:0}
+.sf-featured-grid .card{min-width:0;width:100%;animation:none}
+.sf-featured-grid .card .in{min-width:0}
+.sf-featured-grid .card h3{overflow-wrap:anywhere}
+.sf-featured-grid .im img,.sf-featured-grid .ph{aspect-ratio:1/1;object-fit:cover}
+@media(max-width:360px){.sf-featured-grid{gap:9px;padding-left:12px;padding-right:12px}.sf-featured-grid .card{border-radius:18px}.sf-featured-grid .im{border-radius:14px}.sf-featured-grid .in{padding:10px}.sf-featured-grid .card h3{font-size:15px}}
+/* Dusty-rose visual system across profile and account subpages. */
+.sf-profile,.sf-subpage{color:#34272c;padding-bottom:calc(145px + env(safe-area-inset-bottom,0px))}
+.sf-profile-head h1,.sf-subpage h2{color:#34272c}
+.sf-profile-head p,.sf-subpage p,.sf-muted{color:#806f76}
+.sf-profile .sf-card,.sf-subpage .sf-card,.sf-subpage .sf-menu,.sf-subpage .sf-order-card{background:#fff!important;border:1px solid #F1E1E4!important;box-shadow:0 8px 24px rgba(185,74,104,.07)!important;color:#34272c}
+.sf-profile input,.sf-profile textarea,.sf-subpage input,.sf-subpage textarea,.sf-subpage select{width:100%;max-width:100%;box-sizing:border-box;border:1px solid #F1E1E4;background:#FFFBFA;color:#34272c;border-radius:15px;padding:14px;font:inherit;outline:none}
+.sf-profile input:focus,.sf-profile textarea:focus,.sf-subpage input:focus,.sf-subpage textarea:focus,.sf-subpage select:focus{border-color:#B94A68;box-shadow:0 0 0 3px rgba(185,74,104,.10)}
+.sf-menu button{background:#FFFBFA!important;color:#34272c!important;border-bottom-color:#F1E1E4!important}
+.sf-menu button>span{background:#F9E9ED!important;color:#A94362}
+.sf-menu button>b{color:#34272c}
+.sf-menu button>small{color:#806f76}
+.sf-subpage .ghost{border-color:#EBCFD7;color:#A94362;background:#F9E9ED}
+.sf-subpage .pri,.sf-profile .pri{background:#B94A68;color:#fff;border:0;box-shadow:0 8px 18px rgba(185,74,104,.16)}
+.sf-order-card{border-radius:20px;padding:15px;margin:12px 0}
+.sf-order-head,.sf-order-total,.sf-order-items>div{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.sf-order-head b{font-size:15px}
+.sf-order-status{font-size:11px;font-weight:700;color:#A94362;background:#F9E9ED;border-radius:99px;padding:6px 10px}
+.sf-order-card>small{display:block;color:#8A7880;margin:7px 0 12px}
+.sf-order-items{display:grid;gap:8px;border-top:1px solid #F1E1E4;padding-top:10px;font-size:13px}
+.sf-order-items>div span{min-width:0;overflow-wrap:anywhere;color:#66565d}
+.sf-order-items>div b{white-space:nowrap}
+.sf-order-total{border-top:1px solid #F1E1E4;padding-top:12px;margin-top:12px;font-size:15px}
+.sf-order-total b{color:#A94362}
+.sf-state{background:#FFF7F8;border:1px solid #F1E1E4;border-radius:16px;padding:18px;color:#806f76;text-align:center}
+.sf-state-error{color:#9C334E;background:#FFF5F6}
+.sf-state-warn{color:#80612B;background:#FFFAF0}
+.sf-loading{display:flex;align-items:center;justify-content:center;gap:10px;padding:22px;color:#806f76}
+.sf-spinner{width:18px;height:18px;border:2px solid #F1D7DE;border-top-color:#B94A68;border-radius:50%;animation:sfSpin .7s linear infinite}
+@keyframes sfSpin{to{transform:rotate(360deg)}}
+.sf-retry{width:100%}
+</style>
+
+<style id="sf-icon-only-dock">
+/* Bottom navigation: icon-only on every tab, including the active tab. */
+.dock.sf-dock .sf-tab,
+.dock.sf-dock .sf-tab.is-active{
+  flex:1 1 0 !important;
+  min-width:0 !important;
+  padding:0 !important;
+  justify-content:center !important;
+  gap:0 !important;
 }
-.dock.sf-dock { gap:3px; }
-.dock.sf-dock .sf-tab { flex:1 1 0; padding:0 3px; gap:4px; }
-.dock.sf-dock .sf-tab.is-active { flex:1.45 1 0; padding:0 5px; }
-.dock.sf-dock .sf-tab-label { font-size:10px; }
-.dock.sf-dock .sf-tab.is-active .sf-tab-label { max-width:58px; }
-.dock.sf-dock .sf-profile-tab { margin-left:3px; border-left:1px solid rgba(90,70,78,.14); border-radius:15px; }
-.dock.sf-dock .sf-profile-tab.is-active { background:#B94A68; color:#fff; box-shadow:0 5px 15px rgba(185,74,104,.22); }
-.dock.sf-dock .sf-tab .ic { width:20px; height:20px; }
-@media(max-width:390px){
- .dock.sf-dock { left:8px; right:8px; gap:1px; padding:7px 5px; }
- .dock.sf-dock .sf-tab { gap:2px; }
- .dock.sf-dock .sf-tab-label { font-size:9px; }
- .dock.sf-dock .sf-tab.is-active .sf-tab-label { max-width:52px; }
+.dock.sf-dock .sf-tab-label{
+  display:none !important;
+  max-width:0 !important;
+  width:0 !important;
+  opacity:0 !important;
+  visibility:hidden !important;
 }
-@media(prefers-reduced-motion:reduce){#app.sf-page-changing>*{animation:none!important}}
+.dock.sf-dock .sf-tab-icon{
+  margin:0 auto !important;
+}
 </style>
 </head><body>
 <div id="app"></div><div id="t"></div>
@@ -494,7 +537,7 @@ function shop(){
  if(sr)h+='<div class="srch">'+ic('search')+'<input data-q="" id="qi" placeholder="Gul nomini qidiring" value="'+esc(qs)+'"></div>';
  if(canEdit)h+='<p class="hint" style="text-align:center;margin:6px 0 0">Gulni bosib nom, narx va sharhini oʻzgartiring</p>';
  const feat=all.filter(a=>a[0].name&&!a[0].out&&a[0].img).slice(0,6);
- if(!canEdit&&!qs&&!flt&&feat.length)h+='<div class="sec"><h2>Yangi va mashhur</h2></div><div class="car">'+feat.map((a,k)=>card(a[0],a[1],k)).join("")+'</div>';
+ if(!canEdit&&!qs&&!flt&&feat.length)h+='<div class="sec"><h2>Yangi va mashhur</h2></div><div class="sf-featured-grid">'+feat.map((a,k)=>card(a[0],a[1],k)).join("")+'</div>';
  h+='<div class="sec" id="cat"><h2>Barcha gullar</h2></div><div class="seg">'+['',...cs,'♥'].map(c=>'<button class="'+(flt===c?'on':'')+'" data-a="f" data-c="'+c+'">'+(c===''?'Barchasi':c==='♥'?'♥ Sevimli':c)+'</button>').join("")+'</div><div id="gw">'+gridH()+'</div>';
  if(canEdit)h+='<div style="text-align:center"><button class="ghost" data-a="new">+ Yangi gul</button></div>';
  h+=info();
@@ -764,11 +807,9 @@ function checkout(){
  return h;
 }
 function render(){
- const y=scrollY,c=$(".car"),sl=c?c.scrollLeft:0;
+ const y=scrollY;
  const hideHeader=["co","profile","favorites","myorders","addresses","reviews","support"].includes(view);
  $("#app").innerHTML=(hideHeader?'':'<header><div class="top2"><div class="who"><b>'+ic('leaf')+'</b><div><strong>Sora Flowers</strong><a class="loc" href="https://www.google.com/maps?q=41.32667,69.235" target="_blank" rel="noopener">'+ic('pin')+esc(S.addr)+'</a></div></div></div><div class="hh"><h1>O‘zingizga mos <i>jonli</i> gulni toping</h1><button class="rb" data-a="sr" aria-label="Qidirish">'+ic('search')+'</button></div></header>')+shop();
- const c2=$(".car");if(c2)c2.scrollLeft=sl;
- const appRoot=$("#app");if(appRoot){appRoot.classList.remove("sf-page-changing");void appRoot.offsetWidth;appRoot.classList.add("sf-page-changing");}
  requestAnimationFrame(()=>window.scrollTo(0,y));
 }
 document.addEventListener("click", async e=>{
@@ -788,7 +829,7 @@ document.addEventListener("click", async e=>{
  else if(a==="savecheckoutaddress"){const address=F.a||"";if(!address.trim()){toast("Avval manzilni kiriting");return;}sfProfile.addresses=Array.isArray(sfProfile.addresses)?sfProfile.addresses:[];sfProfile.addresses.push({title:"Manzil "+(sfProfile.addresses.length+1),address,latitude:Number.isFinite(Number(F.lat))?Number(F.lat):null,longitude:Number.isFinite(Number(F.lng))?Number(F.lng):null});sfProfile.address=address;sfSaveProfile();toast("Manzil saqlandi");render();}
  else if(a==="remove"){delete cart[b.dataset.i];persistCart();render();}
  else if(a==="applypromo"){sfPromo=$("#sf-promo")?.value.trim().toUpperCase()||"";const el=$("#sf-promo-result");if(el)el.textContent="Bu kod hozircha tekshirilmadi. Amaldagi promokodlar do‘kon tomonidan faollashtirilgach ishlaydi.";toast("Promokod tekshiruvi serverga ulanmagan");}
- else if(a==="loadorders"){const el=$("#sf-orders");if(el)el.innerHTML='<p class="sf-muted">Buyurtmalar tarixi Telegram akkauntingiz tasdiqlangach serverdan olinadi. Hozirgi serverda /api/my-orders endpointi mavjud.</p>'; }
+ else if(a==="loadorders"){const el=$("#sf-orders");if(!el)return;if(!tgApp||!tgApp.initData){el.innerHTML='<div class="sf-state sf-state-warn">Buyurtmalarni ko‘rish uchun ilovani Telegram ichidan oching.</div>';return;}el.innerHTML='<div class="sf-loading"><span class="sf-spinner"></span> Buyurtmalar yuklanmoqda…</div>';try{const resp=await fetch("https://sora-flowers-bot.onrender.com/api/my-orders",{method:"GET",headers:{"Accept":"application/json","X-Telegram-Init-Data":tgApp.initData},cache:"no-store"});const ct=resp.headers.get("content-type")||"";if(!ct.includes("application/json"))throw new Error("Serverdan to‘g‘ri javob kelmadi.");const data=await resp.json();if(!resp.ok)throw new Error(data.detail||"Buyurtmalarni yuklab bo‘lmadi.");if(!Array.isArray(data)||!data.length){el.innerHTML='<div class="sf-state">Hozircha buyurtmalaringiz yo‘q.</div>';return;}el.innerHTML=data.map(o=>'<article class="sf-order-card"><div class="sf-order-head"><b>Buyurtma №'+esc(o.id)+'</b><span class="sf-order-status">'+esc(o.status||"Yangi")+'</span></div><small>'+esc(o.created_at||"")+'</small><div class="sf-order-items">'+(Array.isArray(o.items)?o.items.map(it=>'<div><span>'+esc(it.name||"Mahsulot")+' × '+esc(it.qty)+'</span><b>'+fmt((Number(it.price)||0)*(Number(it.qty)||0))+'</b></div>').join(""):"")+'</div><div class="sf-order-total"><span>Jami</span><b>'+fmt(Number(o.total)||0)+'</b></div></article>').join("");}catch(err){el.innerHTML='<div class="sf-state sf-state-error">'+esc(err.message||"Yuklashda xatolik yuz berdi.")+'</div><button class="pri sf-retry" data-a="loadorders">Qayta urinish</button>';}}
  else if(a==="faq"){const box=$("#sf-faq");const q=b.dataset.q;const answers={order:"Buyurtma yuborilgach, admin guruhiga xabar boradi. Holatini aniqlash uchun operatorga buyurtma raqamini yuboring.",delivery:"Yetkazish manzili va vaqtini buyurtma formasida yozing. Narx va aniq vaqt operator bilan kelishiladi.",care:"Har bir gulning mahsulot sahifasida sug‘orish, yorug‘lik va harorat bo‘yicha tavsiyalar mavjud."};if(box)box.innerHTML="<p>"+answers[q]+"</p>";}
  else if(a==="sendreview"){const val=$("#sf-review")?.value.trim();if(!val){toast("Avval fikringizni yozing");return;}const url="https://t.me/Msardor01";if(tgApp?.openTelegramLink)tgApp.openTelegramLink(url);else window.open(url,"_blank");toast("Fikringizni operatorga yuboring");}
 }, false);
