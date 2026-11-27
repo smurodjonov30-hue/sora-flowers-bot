@@ -2,7 +2,7 @@
 <html lang="uz"><head><meta charset="utf-8"><title>Sora Flowers</title>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#F5FBFF"><meta name="description" content="Sora Flowers — uy va ofis uchun jonli gullar. Katalogni ko‘ring va buyurtma bering.">
+<meta name="theme-color" content="#FFF9F6"><meta name="description" content="Sora Flowers — uy va ofis uchun jonli gullar. Katalogni ko‘ring va buyurtma bering.">
 <style>
 :root{--bg:#e9f1ea;--cd:#fff;--gl:rgba(255,255,255,.72);--tx:#16261d;--mu:#7a8b81;--ac:#1f4d38;--on:#fff;--bd:#dce8de;--pe:#f7dccb;--g1:rgba(247,210,190,.95);--g2:rgba(184,220,198,.95);--sh:0 10px 30px rgba(31,77,56,.09);--se:"Fraunces",Georgia,"Times New Roman",serif;--sa:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1511;--cd:#17211b;--gl:rgba(26,38,31,.74);--tx:#e8f0e9;--mu:#8ea196;--ac:#a9d4b4;--on:#0c1a11;--bd:#26342b;--pe:#3a2c25;--g1:rgba(150,100,80,.3);--g2:rgba(70,130,95,.34);--sh:0 10px 30px rgba(0,0,0,.4)}}
@@ -173,173 +173,44 @@ body{padding-bottom:calc(112px + env(safe-area-inset-bottom,0px))}
 @media(prefers-reduced-motion:reduce){.dock.sf-dock .sf-tab,.dock.sf-dock .sf-tab-label,.dock.sf-dock .sf-tab .ic{transition:none!important}}
 @media(max-width:360px){.dock.sf-dock{left:9px;right:9px;gap:3px;padding:7px}.dock.sf-dock .sf-tab{padding:0 7px}.dock.sf-dock .sf-tab.is-active{padding:0 9px}.dock.sf-dock .sf-tab-label{font-size:11px}}
 </style>
-<style id="sora-soft-blue-theme">
-/* SORA FLOWERS — Soft Blue Design System */
-:root,
-:root:not([data-theme="light"]),
-:root[data-theme="dark"] {
-  color-scheme: light;
-  --bg: #F5FBFF;
-  --cd: #EAF7FF;
-  --gl: rgba(234, 247, 255, .82);
-  --tx: #0B2545;
-  --mu: #496782;
-  --ac: #78C6FF;
-  --on: #0B2545;
-  --bd: #D6F0FF;
-  --pe: #BCE7FF;
-  --g1: rgba(120, 198, 255, .28);
-  --g2: rgba(188, 231, 255, .48);
-  --sh: 0 10px 30px rgba(120, 198, 255, .35);
-  --blue-hover: #9DD7FF;
-  --blue-highlight: #BCE7FF;
-  --blue-border: #D6F0FF;
-  --blue-card: #EAF7FF;
-  --blue-page: #F5FBFF;
-  --blue-gradient: linear-gradient(135deg, #78C6FF 0%, #9DD7FF 100%);
-  --blue-shadow: 0 10px 30px rgba(120, 198, 255, .35);
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { color-scheme: light; }
-}
-html, body { background-color: var(--blue-page); color: var(--tx); }
-body {
-  background-image: radial-gradient(75% 36% at 100% 0%, rgba(120,198,255,.24), transparent 70%),
-                    radial-gradient(85% 40% at 0% 8%, rgba(188,231,255,.55), transparent 72%),
-                    var(--blue-page);
-}
-header, .sec, .pad { color: var(--tx); }
-h1 i, h1 em, .sf-eyebrow, .sf-about a { color: #2875A8; }
-.card, .sf-card, .info, .ci, .sf-menu {
-  background: var(--blue-card);
-  border: 1px solid var(--blue-border);
-  box-shadow: var(--blue-shadow);
-}
-.qa button, .srch, .seg, .tag, .hr, .ed2,
-.dock.sf-dock, .bar, .sh {
-  background: rgba(234,247,255,.88);
-  border: 1px solid rgba(214,240,255,.96);
-  color: var(--tx);
-  box-shadow: var(--blue-shadow);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
-}
-.qa .ic, .who b, .hr, .ed2 { color: #2875A8; }
-button, .pick { color: var(--tx); }
-button:not(.lnk):not(.sf-remove):not(.sf-fav) { background-color: var(--blue-card); border: 1px solid var(--blue-border); }
-.dock button, .dock.sf-dock .sf-tab, .sf-menu button, .sf-remove, .sf-fav { background: transparent; }
-button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
-  outline: 2px solid #78C6FF;
-  outline-offset: 2px;
-}
-button:hover, .pick:hover { border-color: #9DD7FF; }
-button:active { transform: scale(.98); }
-.pri, .rb, .dock .mid, .add.done, .seg .on, .dock .on,
-.dock.sf-dock .sf-tab.is-active, .pgb .pri {
-  background: var(--blue-gradient) !important;
-  color: var(--tx) !important;
-  border: 1px solid rgba(120,198,255,.45);
-  box-shadow: 0 8px 24px rgba(120,198,255,.30);
-}
-.ghost, .pick, .add, .x, .qty button, .gb {
-  background: #D6F0FF;
-  color: var(--tx);
-  border: 1px solid #BCE7FF;
-}
-.ghost:hover, .pick:hover, .add:hover, .x:hover, .qty button:hover, .gb:hover {
-  background: #9DD7FF;
-  color: var(--tx);
-}
-input[type=text], input[type=tel], input[type=number], input:not([type]),
-textarea, select, .pad input, .sf-card input, .sf-card textarea,
-.sf-subpage textarea, .srch input {
-  background: rgba(234,247,255,.92);
-  color: var(--tx);
-  border-color: var(--blue-border);
-}
-input::placeholder, textarea::placeholder { color: #66839D; opacity: 1; }
-.pad input:focus, .pad select:focus, input:focus, textarea:focus, select:focus {
-  border-color: #78C6FF;
-  box-shadow: 0 0 0 3px rgba(120,198,255,.22);
-}
-.lb, .hint, .mu, .sf-muted, .sf-profile-head p, .sf-card label,
-.sf-subpage label, .loc, .empty { color: var(--mu); }
-.dock.sf-dock {
-  background: rgba(245,251,255,.90);
-  border-color: #D6F0FF;
-  box-shadow: 0 10px 30px rgba(120,198,255,.35);
-}
-.dock.sf-dock .sf-tab { color: #496782; }
-.dock.sf-dock .sf-tab.is-active {
-  background: linear-gradient(135deg,#78C6FF,#9DD7FF) !important;
-  color: #0B2545 !important;
-}
-.dock.sf-dock .sf-tab-label { color: #0B2545; }
-.dock.sf-dock .sf-cart-badge, .dock b, .dock .mid b {
-  background: #BCE7FF;
-  color: #0B2545;
-  border-color: #F5FBFF;
-  box-shadow: 0 2px 8px rgba(120,198,255,.28);
-}
-.dock.sf-dock .sf-tab:focus-visible { outline-color: #78C6FF; }
-.bar, .pgb {
-  background: rgba(234,247,255,.94);
-  border: 1px solid #D6F0FF;
-  color: var(--tx);
-  box-shadow: 0 10px 30px rgba(120,198,255,.35);
-}
-.ov { background: rgba(11,37,69,.28); }
-.sh { background: rgba(245,251,255,.97); border-color: #D6F0FF; }
-.pg {
-  background: var(--blue-page) !important;
-  color: var(--tx) !important;
-}
-.pg .kk, .pg .cp { color: #496782; opacity: 1; }
-.pg .pn, .pg .pn em, .pg h2, .pg h3, .pg p, .pg .bg { color: var(--tx); }
-.pg .b {
-  background: rgba(234,247,255,.92);
-  border: 1px solid #D6F0FF;
-  border-radius: 26px;
-  box-shadow: 0 8px 24px rgba(120,198,255,.20);
-}
-.pg .gb, .pg .gb.on { background: #D6F0FF; color: #0B2545; }
-.pgb .qty button { background: #D6F0FF; color: #0B2545; }
-.promo-head, .promo-foot {
-  background: linear-gradient(135deg,#78C6FF,#9DD7FF);
-  color: #0B2545;
-}
-.photo-grid { background: #EAF7FF; }
-.photo-grid img { background: #D6F0FF; }
-.sf-delivery-option {
-  background: #EAF7FF;
-  border-color: #D6F0FF;
-  color: #0B2545;
-  border-radius: 20px;
-  box-shadow: 0 5px 18px rgba(120,198,255,.14);
-}
-.sf-delivery-option:has(input:checked) {
-  background: #BCE7FF;
-  border-color: #78C6FF;
-  box-shadow: 0 0 0 2px rgba(120,198,255,.22);
-}
-.sf-delivery-option input { accent-color: #2875A8; }
-.sf-map { border-color: #D6F0FF; border-radius: 20px; }
-.sf-address-actions button { min-height: 46px; }
-.sf-profile, .sf-subpage { color: var(--tx); }
-.sf-menu button { color: var(--tx); border-color: #D6F0FF; }
-.sf-menu button>span { background: #D6F0FF; color: #0B2545; }
-.sf-total .grand { border-color: #D6F0FF; }
-.row { border-color: #D6F0FF; }
-#t { background: #D6F0FF; color: #0B2545; border: 1px solid #BCE7FF; box-shadow: var(--blue-shadow); }
-.maps a { color: #0B2545; }
-.hr.on { color: #2875A8; }
-@media (hover:hover) {
-  .sf-menu button:hover, .qa button:hover, .card:hover { border-color: #9DD7FF; }
-}
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { scroll-behavior: auto !important; }
-}
 
+
+<style id="sora-dusty-rose-v6">
+:root,:root[data-theme="dark"],:root:not([data-theme="light"]){color-scheme:light;--bg:#FFF9F6;--cd:#FFFFFF;--gl:rgba(255,255,255,.88);--tx:#2E2528;--mu:#7A6B70;--ac:#B94A68;--on:#FFFFFF;--bd:#F1E4E1;--pe:#F7D9DF;--g1:rgba(247,217,223,.44);--g2:rgba(168,191,160,.20);--sh:0 10px 30px rgba(185,74,104,.10);--rose:#B94A68;--rose-soft:#F7D9DF;--sage:#A8BFA0;--cream:#FFF9F6;--surface:#FFFFFF;--pink-shadow:0 10px 30px rgba(185,74,104,.13);box-sizing:border-box}
+*,*::before,*::after{box-sizing:border-box}
+html,body{width:100%;max-width:100%;overflow-x:hidden;background:#FFF9F6;color:#2E2528;overscroll-behavior-x:none}
+body{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px));background:radial-gradient(70% 32% at 100% 0%,rgba(247,217,223,.34),transparent 72%),radial-gradient(70% 34% at 0% 8%,rgba(168,191,160,.15),transparent 72%),#FFF9F6;color:#2E2528}
+#app{width:100%;max-width:100vw;overflow-x:clip}
+header,.sec,.pad{color:#2E2528}h1 i,h1 em,.sf-eyebrow,.sf-about a{color:#B94A68}
+.card,.sf-card,.info,.ci,.sf-menu,.sh,.bar,.pgb{background:#fff!important;border:1px solid #F1E4E1!important;box-shadow:0 8px 26px rgba(185,74,104,.075)!important;color:#2E2528}
+.card,.sf-card,.info{border-radius:22px}.im{border-radius:18px}.sf-menu{border-radius:20px;overflow:hidden}
+.qa button,.srch,.seg,.tag,.hr,.ed2,.dock.sf-dock{background:rgba(255,255,255,.88);border:1px solid #F1E4E1;color:#2E2528;box-shadow:0 8px 26px rgba(185,74,104,.08);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+.qa .ic,.who b,.hr,.ed2{color:#B94A68}
+button,.pick{color:#2E2528}button:not(.lnk):not(.sf-remove):not(.sf-fav){border-color:#F1E4E1}
+.pri,.rb,.add.done,.seg .on,.dock .on,.pgb .pri,.sf-map-search button,.sf-profile-shortcut{background:#B94A68!important;color:#fff!important;border:1px solid #B94A68!important;box-shadow:0 8px 22px rgba(185,74,104,.22)}
+.ghost,.pick,.add,.x,.qty button,.gb{background:#F7D9DF;color:#6E3344;border:1px solid #F1E4E1}
+.ghost:hover,.pick:hover,.add:hover,.x:hover,.qty button:hover,.gb:hover{background:#F1C7D0;color:#5B2938}
+input[type=text],input[type=tel],input[type=number],input:not([type]),textarea,select,.pad input,.sf-card input,.sf-card textarea,.sf-subpage textarea,.srch input{background:#fff;color:#2E2528;border-color:#F1E4E1}
+input::placeholder,textarea::placeholder{color:#9A8A8F;opacity:1}
+input:focus,textarea:focus,select:focus,.pad input:focus,.pad select:focus{border-color:#B94A68;box-shadow:0 0 0 3px rgba(185,74,104,.12)}
+.lb,.hint,.mu,.sf-muted,.sf-profile-head p,.sf-card label,.sf-subpage label,.loc,.empty{color:#7A6B70}
+.info,.sf-card,.sf-menu button,.sf-subpage{color:#2E2528}
+.ov{background:rgba(46,37,40,.35)}.sh{background:rgba(255,255,255,.98)!important}
+.sf-delivery-option{background:#fff;border:1px solid #F1E4E1;color:#2E2528;border-radius:18px;box-shadow:0 5px 18px rgba(185,74,104,.06)}
+.sf-delivery-option:has(input:checked){background:#F7D9DF;border-color:#B94A68;box-shadow:0 0 0 2px rgba(185,74,104,.12)}.sf-delivery-option input{accent-color:#B94A68}
+.sf-map{border:1px solid #F1E4E1;border-radius:18px;overflow:hidden;min-height:260px;max-width:100%}.sf-map-tools{margin:10px 0}.sf-map-search{display:flex;gap:8px;align-items:center}.sf-map-search input{min-width:0;flex:1;margin:0}.sf-map-search button{min-height:44px;padding:10px 14px;border-radius:14px;white-space:nowrap}.sf-map-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;flex-wrap:wrap}.sf-map-row button{min-height:44px}.sf-map-row span{font-size:12px;color:#7A6B70}.sf-profile-shortcut{width:44px;height:44px;min-width:44px;padding:0;border-radius:50%;display:grid;place-items:center}
+.pg{background:#FFF9F6!important;color:#2E2528!important}.pg h1,.pg h2,.pg h3,.pg p,.pg .kk,.pg .cp,.pg .pn,.pg .pn em{color:#2E2528!important}.pg .pn em{color:#B94A68!important}.pg .b{background:#FFFFFF!important;border:1px solid #F1E4E1!important;box-shadow:0 8px 24px rgba(185,74,104,.08)!important}.pg .gb,.pg .gb.on{background:#F7D9DF!important;color:#6E3344!important}.pgb{background:rgba(255,255,255,.96)!important;border:1px solid #F1E4E1!important;box-shadow:0 10px 30px rgba(185,74,104,.13)!important;color:#2E2528!important}.pgb .pri{background:#B94A68!important;color:#fff!important}.pgb .qty button{background:#F7D9DF!important;color:#2E2528!important}.promo-head,.promo-foot{background:linear-gradient(135deg,#B94A68,#D17A91)!important;color:#fff!important}.photo-grid{background:#FFF9F6!important}.photo-grid img{background:#F7D9DF!important}.dots i.on{background:#A8BFA0!important}.dots.pe i.on{background:#B94A68!important}
+/* Fixed five-tab floating navigation: all tabs fit, active label remains unclipped. */
+body{padding-bottom:calc(104px + env(safe-area-inset-bottom,0px))}
+.dock.sf-dock{position:fixed;left:12px;right:12px;bottom:calc(8px + env(safe-area-inset-bottom,0px));width:auto;max-width:calc(100vw - 24px);min-width:0;display:flex;flex-flow:row nowrap;align-items:center;justify-content:space-between;gap:3px;padding:7px;border-radius:24px;z-index:100;overflow:visible;background:rgba(255,255,255,.94);border:1px solid #F1E4E1;box-shadow:0 10px 30px rgba(185,74,104,.16);}
+.dock.sf-dock .sf-tab{position:relative;flex:1 1 0;min-width:0;width:0;height:54px;min-height:54px;padding:0 2px;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:5px;border:0;border-radius:17px;background:transparent;color:#7A6B70;overflow:visible;transition:flex .3s ease-out,background-color .3s ease-out,color .3s ease-out,padding .3s ease-out;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.dock.sf-dock .sf-tab.is-active{flex:2.05 1 0;background:#B94A68!important;color:#fff!important;padding:0 8px;box-shadow:0 5px 16px rgba(185,74,104,.20)}
+.dock.sf-dock .sf-tab-icon{position:relative;display:grid;place-items:center;flex:0 0 23px;width:23px;height:25px;overflow:visible}.dock.sf-dock .sf-tab .ic{width:21px;height:21px;flex:none}.dock.sf-dock .sf-tab-label{display:block;max-width:0;overflow:hidden;white-space:nowrap;opacity:0;font:600 10.5px/1.15 var(--sa);letter-spacing:-.2px;transition:max-width .3s ease-out,opacity .22s ease-out,transform .3s ease-out;transform:translateX(-3px)}
+.dock.sf-dock .sf-tab.is-active .sf-tab-label{max-width:92px;opacity:1;transform:translateX(0)}
+.dock.sf-dock .sf-cart-badge{position:absolute;top:-7px;right:-7px;z-index:2;min-width:17px;height:17px;padding:0 4px;display:flex;align-items:center;justify-content:center;border:2px solid #fff;border-radius:99px;background:#A8BFA0;color:#243126;font:700 9px/1 var(--sa);box-shadow:0 2px 7px rgba(46,37,40,.10)}
+.dock.sf-dock .sf-tab:focus-visible{outline:2px solid #B94A68;outline-offset:2px}
+@media(max-width:370px){.dock.sf-dock{left:8px;right:8px;max-width:calc(100vw - 16px);gap:2px;padding:6px}.dock.sf-dock .sf-tab{height:52px;min-height:52px;gap:3px}.dock.sf-dock .sf-tab.is-active{flex:2.15 1 0;padding:0 5px}.dock.sf-dock .sf-tab-label{font-size:9.5px}.dock.sf-dock .sf-tab-icon{flex-basis:21px;width:21px}.dock.sf-dock .sf-tab .ic{width:20px;height:20px}}
+@media(prefers-reduced-motion:reduce){.dock.sf-dock .sf-tab,.dock.sf-dock .sf-tab-label{transition:none!important}}
 </style>
 </head><body>
 <div id="app"></div><div id="t"></div>
@@ -351,7 +222,7 @@ S.items=S.items||[];S.tg=S.tg||"";S.addr=S.addr||"Chorsu bozori, Beruniy koʻcha
 
 // Telegram Mini App bootstrap
 const tgApp = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
-if (tgApp) { try { tgApp.ready(); tgApp.expand(); tgApp.setHeaderColor('#1f4d38'); tgApp.setBackgroundColor('#e9f1ea'); } catch(e) {} }
+if (tgApp) { try { tgApp.ready(); tgApp.expand(); tgApp.setHeaderColor('#FFF9F6'); tgApp.setBackgroundColor('#FFF9F6'); if (typeof tgApp.setBottomBarColor === 'function') tgApp.setBottomBarColor('#FFF9F6'); } catch(e) {} }
 
 let cart={};try{cart=JSON.parse(localStorage.getItem("sf_cart")||"{}")}catch(e){};
 let admin=false,canEdit=false,view="",F={},sel=-1,flt="",flash=-1,tab="home",ft=0,qs="",sr=false,fav={};try{fav=JSON.parse(localStorage.getItem("sf_fav")||"{}")}catch(e){}
@@ -430,24 +301,91 @@ function checkout(){
  h+='<label class="lb" style="display:block;margin:14px 0 7px">Toʻlov usuli</label><select data-f="pay" style="width:100%;padding:14px;border:1px solid var(--bd);border-radius:14px;background:var(--cd);color:var(--tx);font:inherit"><option value="cash"'+((F.pay||"cash")==="cash"?' selected':'')+'>Naqd pul — yetkazilganda</option><option value="payme" disabled>Payme — tez orada ulanadi</option><option value="click" disabled>Click — tez orada ulanadi</option></select>';
  return h+'<button class="pri big" data-a="send">Buyurtmani yuborish</button><p class="mu" style="font-size:13px;text-align:center">Hozircha buyurtma Telegram orqali yuboriladi. Payme va Click xavfsiz server integratsiyasi tayyor boʻlgach faollashtiriladi.</p></div>'+dock(n)}
 
+/* Geocoding adapter: isolated so Nominatim can later be swapped for another provider. */
+const SoraGeocoder = (() => {
+ let lastRequestAt = 0, queue = Promise.resolve();
+ const BASE = 'https://nominatim.openstreetmap.org/';
+ const waitTurn = async () => {
+   const delay = Math.max(0, 1100 - (Date.now() - lastRequestAt));
+   if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+   lastRequestAt = Date.now();
+ };
+ const request = (url) => {
+   const task = queue.then(async () => { await waitTurn(); const r = await fetch(url, {headers:{'Accept':'application/json'}}); if(!r.ok) throw new Error('Geokodlash xizmati vaqtincha ishlamayapti'); return r.json(); });
+   queue = task.catch(()=>{}); return task;
+ };
+ function cleanAddress(data){
+   const a=data&&data.address||{};
+   const parts=[a.city||a.town||a.village||a.municipality||'Toshkent',a.city_district||a.suburb||a.district||a.county,a.road||a.pedestrian||a.residential||a.neighbourhood,a.house_number?('uy '+a.house_number):''];
+   return [...new Set(parts.filter(Boolean).map(x=>String(x).trim()))].join(', ') || data?.display_name || '';
+ }
+ async function reverse(lat,lon){
+   const u=BASE+'reverse?format=jsonv2&lat='+encodeURIComponent(lat)+'&lon='+encodeURIComponent(lon)+'&accept-language=uz,ru&zoom=18&addressdetails=1';
+   return cleanAddress(await request(u));
+ }
+ async function search(query){
+   const viewbox='69.15,41.45,69.45,41.15';
+   const u=BASE+'search?format=jsonv2&q='+encodeURIComponent(query+', Toshkent, Uzbekistan')+'&accept-language=uz,ru&countrycodes=uz&viewbox='+viewbox+'&bounded=1&limit=5';
+   return request(u);
+ }
+ return {reverse,search};
+})();
+const SF_TASHKENT_BOUNDS = [[41.15,69.15],[41.45,69.45]];
+function sfSetAddress(address, lat, lng, containerId){
+ if(address){F.a=address;sfProfile.address=address;const f=document.querySelector('[data-f="a"]');if(f)f.value=address;const p=document.getElementById('sf-address');if(p)p.value=address;}
+ F.lat=Number(lat);F.lng=Number(lng);
+ const status=document.getElementById(containerId==='sf-address-map'?'sf-address-status':'sf-check-status');
+ if(status)status.textContent=address?'Manzil aniqlandi':'Koordinata saqlandi';
+}
 function sfInitMap(containerId){
  const el=document.getElementById(containerId); if(!el||!window.L||el.dataset.ready==="1")return;
  el.dataset.ready="1";
  const center=[Number(F.lat)||41.3111,Number(F.lng)||69.2797];
- const map=L.map(el).setView(center,12);
+ const map=L.map(el,{maxBounds:SF_TASHKENT_BOUNDS,maxBoundsViscosity:.85,minZoom:10,maxZoom:19}).setView(center,Number(F.lat)&&Number(F.lng)?16:12);
+ map.setMaxBounds(SF_TASHKENT_BOUNDS);
  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(map);
- let marker=null;
- const put=(lat,lng)=>{if(marker)marker.setLatLng([lat,lng]);else marker=L.marker([lat,lng],{draggable:true}).addTo(map);
- F.lat=lat;F.lng=lng; if(marker)marker.on("dragend",()=>{const p=marker.getLatLng();F.lat=p.lat;F.lng=p.lng;});
- const la=document.querySelector('[data-f="lat"]'),lo=document.querySelector('[data-f="lng"]');if(la)la.value=lat;if(lo)lo.value=lng;};
- if(F.lat&&F.lng)put(Number(F.lat),Number(F.lng));
- map.on("click",e=>put(e.latlng.lat,e.latlng.lng));
- setTimeout(()=>map.invalidateSize(),150);
+ let marker=null, reverseTimer=null, lastPoint='';
+ const status=document.getElementById(containerId==='sf-address-map'?'sf-address-status':'sf-check-status');
+ const put=async(lat,lng,doGeocode=true)=>{
+   if(marker)marker.setLatLng([lat,lng]);else {marker=L.marker([lat,lng],{draggable:true,keyboard:true}).addTo(map);marker.on('dragend',()=>{const p=marker.getLatLng();schedule(p.lat,p.lng);});}
+   F.lat=lat;F.lng=lng;
+   const key=lat.toFixed(6)+','+lng.toFixed(6); if(!doGeocode||key===lastPoint)return; lastPoint=key;
+   if(status)status.textContent='Manzil aniqlanmoqda…';
+   try{const address=await SoraGeocoder.reverse(lat,lng);if(address)sfSetAddress(address,lat,lng,containerId);else if(status)status.textContent='Manzil topilmadi — qo‘lda kiriting';}
+   catch(err){if(status)status.textContent='Manzil aniqlanmadi — manzilni qo‘lda kiriting';}
+ };
+ const schedule=(lat,lng)=>{clearTimeout(reverseTimer);reverseTimer=setTimeout(()=>put(lat,lng,true),350);};
+ if(Number(F.lat)&&Number(F.lng)){put(Number(F.lat),Number(F.lng),false);}
+ map.on('click',e=>{put(e.latlng.lat,e.latlng.lng,true);});
+ map.on('moveend',()=>{});
+ map.on('layeradd',()=>{});
+ map.whenReady(()=>{if(marker)marker.on('dragend',()=>{const p=marker.getLatLng();schedule(p.lat,p.lng);});});
+ // Bind drag event once marker exists, including markers restored from saved addresses.
+ if(marker)marker.on('dragend',()=>{const p=marker.getLatLng();schedule(p.lat,p.lng);});
+ el._sfMap=map;el._sfPut=put;
+ setTimeout(()=>map.invalidateSize(),180);
 }
+async function sfMapSearch(containerId){
+ const prefix=containerId==='sf-address-map'?'sf-address':'sf-check';
+ const input=document.getElementById(prefix+'-search'),status=document.getElementById(prefix+'-status'),el=document.getElementById(containerId);
+ if(!input||!input.value.trim()){toast('Qidirish uchun manzil yozing');return;}
+ if(status)status.textContent='Manzil qidirilmoqda…';
+ try{const results=await SoraGeocoder.search(input.value.trim());if(!results.length)throw new Error('Manzil topilmadi');const p=results[0],lat=Number(p.lat),lon=Number(p.lon);if(el&&el._sfMap){el._sfMap.setView([lat,lon],17);await el._sfPut(lat,lon,true);} }
+ catch(err){if(status)status.textContent='Topilmadi. Boshqa manzil yozing yoki xaritadan belgilang.';}
+}
+async function sfMapLocate(containerId){
+ const prefix=containerId==='sf-address-map'?'sf-address':'sf-check';const status=document.getElementById(prefix+'-status');const el=document.getElementById(containerId);
+ if(!navigator.geolocation){if(status)status.textContent='Bu qurilmada joylashuv mavjud emas';return;}
+ if(status)status.textContent='Joylashuv aniqlanmoqda…';
+ navigator.geolocation.getCurrentPosition(async pos=>{const lat=pos.coords.latitude,lng=pos.coords.longitude;if(el&&el._sfMap){el._sfMap.setView([lat,lng],17);await el._sfPut(lat,lng,true);}},()=>{if(status)status.textContent='Joylashuvga ruxsat berilmadi. Xaritadan belgilang.';},{enableHighAccuracy:true,timeout:12000,maximumAge:30000});
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-sf-map-action]');if(!b)return;const id=b.dataset.map;if(b.dataset.sfMapAction==='search')sfMapSearch(id);if(b.dataset.sfMapAction==='locate')sfMapLocate(id);});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('#sf-address-search,#sf-check-search')){e.preventDefault();sfMapSearch(e.target.id==='sf-address-search'?'sf-address-map':'sf-check-map');}});
 
 function render(){
  const y=scrollY,c=$(".car"),sl=c?c.scrollLeft:0;
- $("#app").innerHTML=(view==="co"?'':'<header><div class="top2"><div class="who"><b>'+ic('leaf')+'</b><div><strong>Sora Flowers</strong><a class="loc" href="https://www.google.com/maps?q=41.32667,69.235" target="_blank" rel="noopener">'+ic('pin')+esc(S.addr)+'</a></div></div></div><div class="hh"><h1>Oʻzingizga mos <i>jonli</i> gulni toping</h1><button class="rb" data-a="sr" aria-label="Qidirish">'+ic('search')+'</button></div></header>') +shop();
+ $("#app").innerHTML=(view==="co"?'':'<header><div class="top2"><div class="who"><b>'+ic('leaf')+'</b><div><strong>Sora Flowers</strong><a class="loc" href="https://www.google.com/maps?q=41.32667,69.235" target="_blank" rel="noopener">'+ic('pin')+esc(S.addr)+'</a></div></div><button class="sf-profile-shortcut" data-a="profile" aria-label="Profil">'+ic('user')+'</button></div><div class="hh"><h1>Oʻzingizga mos <i>jonli</i> gulni toping</h1><button class="rb" data-a="sr" aria-label="Qidirish">'+ic('search')+'</button></div></header>') +shop();
+ if(F.showCheckoutMap){const cm=document.getElementById("sf-check-map"),ct=document.getElementById("sf-check-tools");if(cm)cm.style.display="block";if(ct)ct.style.display="block";}
  if(document.getElementById("sf-check-map")&&document.getElementById("sf-check-map").style.display!=="none")sfInitMap("sf-check-map");
  if(document.getElementById("sf-address-map")&&document.getElementById("sf-address-map").style.display!=="none")sfInitMap("sf-address-map");
  const c2=$(".car");if(c2)c2.scrollLeft=sl;scrollTo(0,y)}
@@ -457,7 +395,7 @@ async function send(){
  if(!F.n||!F.p||!F.a){toast("Ism, telefon va manzilni toʻldiring");return}
  const digits=String(F.p).replace(/\D/g,"");if(digits.length<9||digits.length>15){toast("Telefon raqamni toʻgʻri kiriting");return}
  const lines=Object.keys(cart).map(i=>{const x=S.items[i];return x?{name:x.name,qty:cart[i],price:Number(x.price)||0}:null}).filter(Boolean);
- const deliveryMethod=F.delivery_method||"standard";const order={customer:{name:F.n,phone:F.p,address:F.a,delivery_time:F.t||"",note:F.note||"",latitude:F.lat||null,longitude:F.lng||null},delivery_method:deliveryMethod,payment_method:F.pay||"cash",items:lines,total:total()+({standard:20000,express:30000,bts:43750}[deliveryMethod]||20000)};
+ const deliveryMethod=F.delivery_method||"standard";const order={customer:{name:F.n,phone:F.p,address:F.a,delivery_time:F.t||"",note:F.note||"",latitude:F.lat!=null&&Number.isFinite(Number(F.lat))?Number(F.lat):null,longitude:F.lng!=null&&Number.isFinite(Number(F.lng))?Number(F.lng):null},delivery_method:deliveryMethod,payment_method:F.pay||"cash",items:lines,total:total()+({standard:20000,express:30000,bts:43750}[deliveryMethod]||20000)};
  if(tgApp && tgApp.initData){
    try {
      const resp=await fetch('/api/orders',{method:'POST',headers:{'Content-Type':'application/json','X-Telegram-Init-Data':tgApp.initData},body:JSON.stringify(order)});
@@ -510,16 +448,17 @@ const sfSaveProfile = () => { try { localStorage.setItem("sf_profile", JSON.stri
 const sfEsc = esc;
 P.user='<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.4 3.1-5.2 7-5.2s6.2 1.8 7 5.2"/>';
 function dock(n){
-  const profileActive=["profile","favorites","myorders","addresses","reviews","support"].includes(view);
+  const activeKey = view==="co" ? "cart" : view==="favorites" ? "fav" : view==="myorders" ? "orders" : (view==="" && tab==="cat") ? "cat" : "home";
   const items=[
-    {key:"home",label:"Bosh sahifa",icon:"home",action:' data-a="home"',active:view===""&&tab!=="cat"&&flt!=="♥"},
-    {key:"cat",label:"Katalog",icon:"leaf",action:' data-a="go" data-t="cat"',active:view===""&&tab==="cat"},
-    {key:"cart",label:"Savat",icon:"bag",action:' data-a="co"',active:view==="co",count:n},
-    {key:"profile",label:"Profil",icon:"user",action:' data-a="profile"',active:profileActive}
+    {key:"home",label:"Bosh menyu",icon:"home",action:' data-a="home"'},
+    {key:"cat",label:"Katalog",icon:"leaf",action:' data-a="go" data-t="cat"'},
+    {key:"fav",label:"Sevimli",icon:"heart",action:' data-a="favorites"'},
+    {key:"orders",label:"Buyurtmalar",icon:"clock",action:' data-a="myorders"'},
+    {key:"cart",label:"Savat",icon:"bag",action:' data-a="co"',count:n}
   ];
   return '<nav class="dock sf-dock" aria-label="Asosiy navigatsiya">'+items.map(x=>
-    '<button type="button" class="sf-tab'+(x.active?' is-active':'')+'"'+x.action+(x.active?' aria-current="page"':'')+' aria-label="'+x.label+'">'+
-    '<span class="sf-tab-icon">'+ic(x.icon)+(x.key==="cart"&&x.count?'<b class="sf-cart-badge">'+x.count+'</b>':'')+'</span>'+ 
+    '<button type="button" class="sf-tab'+(activeKey===x.key?' is-active':'')+'"'+x.action+(activeKey===x.key?' aria-current="page"':'')+' aria-label="'+x.label+'">'+
+    '<span class="sf-tab-icon">'+ic(x.icon)+(x.key==="cart"&&x.count?'<b class="sf-cart-badge">'+(x.count>99?'99+':x.count)+'</b>':'')+'</span>'+ 
     '<span class="sf-tab-label">'+x.label+'</span></button>'
   ).join('')+'</nav>';
 }
@@ -551,7 +490,7 @@ function sfOrdersPage(){
 }
 function sfAddressesPage(){
  const addresses=Array.isArray(sfProfile.addresses)?sfProfile.addresses:[];
- return '<main class="sf-subpage"><button class="ghost" data-a="profile">← Profil</button><h2>Manzillarim</h2><label>Yangi manzil</label><input id="sf-address-title" placeholder="Masalan: Uyim yoki Ishxonam"><textarea id="sf-address" rows="3" placeholder="Tuman, ko‘cha, uy, xonadon">'+esc(sfProfile.address||"")+'</textarea><div class="sf-address-actions"><button class="pri" data-a="saveaddress">Manzilni saqlash</button><button class="ghost" data-a="usemap">Xaritada tanlash</button></div><div id="sf-address-map" class="sf-map" style="display:none"></div><div class="sf-menu">'+addresses.map((a,i)=>'<button data-a="pickaddress" data-i="'+i+'"><span>📍</span><b>'+esc(a.title||("Manzil "+(i+1)))+'</b><small>'+esc(a.address)+'</small><i>›</i></button>').join("")+'</div><p class="sf-muted">Manzillar ushbu qurilmada saqlanadi.</p></main>'+dock(Object.values(cart).reduce((a,b)=>a+b,0));
+ return '<main class="sf-subpage"><button class="ghost" data-a="profile">← Profil</button><h2>Manzillarim</h2><label>Yangi manzil</label><input id="sf-address-title" placeholder="Masalan: Uyim yoki Ishxonam"><textarea id="sf-address" rows="3" placeholder="Tuman, ko‘cha, uy, xonadon">'+esc(sfProfile.address||"")+'</textarea><div class="sf-address-actions"><button class="pri" data-a="saveaddress">Manzilni saqlash</button><button class="ghost" data-a="usemap">Xaritada tanlash</button></div><div class="sf-map-tools" id="sf-address-tools" style="display:none"><div class="sf-map-search"><input id="sf-address-search" type="text" placeholder="Toshkent bo‘yicha manzil qidirish"><button type="button" data-sf-map-action="search" data-map="sf-address-map">Qidirish</button></div><div class="sf-map-row"><button type="button" data-sf-map-action="locate" data-map="sf-address-map">◎ Mening joylashuvim</button><span id="sf-address-status" aria-live="polite"></span></div></div><div id="sf-address-map" class="sf-map" style="display:none"></div><div class="sf-menu">'+addresses.map((a,i)=>'<button data-a="pickaddress" data-i="'+i+'"><span>📍</span><b>'+esc(a.title||("Manzil "+(i+1)))+'</b><small>'+esc(a.address)+'</small><i>›</i></button>').join("")+'</div><p class="sf-muted">Manzillar ushbu qurilmada saqlanadi.</p></main>'+dock(Object.values(cart).reduce((a,b)=>a+b,0));
 }
 function sfReviewsPage(){
  return '<main class="sf-subpage"><button class="ghost" data-a="profile">← Profil</button><h2>Fikr va takliflar</h2><p>Buyurtma tajribangiz haqida yozib qoldiring.</p><textarea id="sf-review" rows="5" placeholder="Fikringiz...">'+esc(sfReview)+'</textarea><button class="pri" data-a="sendreview">Fikrni yuborish</button><p class="sf-muted">Sharh yuborish Telegram operatoriga yo‘naltiriladi.</p></main>'+dock(Object.values(cart).reduce((a,b)=>a+b,0));
@@ -598,7 +537,7 @@ function checkout(){
  '<label>Telefon raqami *</label><input data-f="p" type="tel" placeholder="+998 XX XXX XX XX" value="'+esc(F.p||sfProfile.phone||"")+'">'+
  '<label>Saqlangan manzil</label><select id="sf-check-address"><option value="">Yangi manzil kiritaman</option>'+((Array.isArray(sfProfile.addresses)?sfProfile.addresses:[]).map((a,i)=>'<option value="'+i+'" '+(F.addressIndex===String(i)?'selected':'')+'>'+esc(a.title||("Manzil "+(i+1)))+' — '+esc(a.address)+'</option>').join(""))+'</select>'+
  '<label>Yetkazib berish manzili *</label><textarea data-f="a" rows="2" placeholder="Toshkent shahri, tuman, ko‘cha, uy">'+esc(F.a||sfProfile.address||"")+'</textarea>'+
- '<div class="sf-address-actions"><button class="ghost" data-a="checkoutmap">📍 Xaritadan manzil tanlash</button><button class="ghost" data-a="savecheckoutaddress">＋ Manzilni saqlash</button></div><div id="sf-check-map" class="sf-map" style="display:none"></div>'+
+ '<div class="sf-address-actions"><button class="ghost" data-a="checkoutmap">📍 Xaritadan manzil tanlash</button><button class="ghost" data-a="savecheckoutaddress">＋ Manzilni saqlash</button></div><div class="sf-map-tools" id="sf-check-tools" style="display:none"><div class="sf-map-search"><input id="sf-check-search" type="text" placeholder="Toshkent bo‘yicha manzil qidirish"><button type="button" data-sf-map-action="search" data-map="sf-check-map">Qidirish</button></div><div class="sf-map-row"><button type="button" data-sf-map-action="locate" data-map="sf-check-map">◎ Mening joylashuvim</button><span id="sf-check-status" aria-live="polite"></span></div></div><div id="sf-check-map" class="sf-map" style="display:none"></div>'+
  '<label>Yetkazib berish vaqti</label><input data-f="t" placeholder="Masalan: bugun 18:00–20:00" value="'+esc(F.t||"")+'">'+
  '<label>Yetkazib berish turi *</label><div class="sf-delivery-options">'+[['standard','Standard',20000],['express','Tezkor',30000],['bts','BTS pochta',43750]].map(x=>'<label class="sf-delivery-option"><span><input type="radio" name="sf-delivery" data-f="delivery_method" value="'+x[0]+'" '+((F.delivery_method||"standard")===x[0]?'checked':'')+'> <b>'+x[1]+'</b></span><strong>'+fmt(x[2])+'</strong></label>').join("")+'</div><p class="sf-muted">Yetkazib berish faqat Toshkent shahri bo‘yicha.</p>'+
  '<label>Buyurtmaga izoh / tabrik matni</label><textarea data-f="note" rows="3" placeholder="Gulga qo‘shiladigan tabrik yoki izoh">'+esc(F.note||"")+'</textarea>'+
@@ -624,11 +563,11 @@ document.addEventListener("click", async e=>{
  else if(a==="reviews"){view="reviews";render();}
  else if(a==="support"){view="support";render();}
  else if(a==="saveprofile"){sfProfile.name=sfProfile.name||"";sfSaveProfile();toast("Ma’lumotlar saqlandi");}
- else if(a==="saveaddress"){const el=$("#sf-address");const title=$("#sf-address-title")?.value.trim()||"";const address=el?el.value.trim():"";if(!address){toast("Manzilni kiriting");return;}sfProfile.address=address;sfProfile.addresses=Array.isArray(sfProfile.addresses)?sfProfile.addresses:[];sfProfile.addresses.push({title,address,latitude:F.lat||null,longitude:F.lng||null});sfSaveProfile();toast("Manzil saqlandi");render();}
- else if(a==="pickaddress"){const ad=(sfProfile.addresses||[])[Number(b.dataset.i)];if(ad){sfProfile.address=ad.address;F.a=ad.address;F.lat=ad.latitude;F.lng=ad.longitude;sfSaveProfile();view="co";render();}}
- else if(a==="usemap"){const el=$("#sf-address-map");if(el){el.style.display="block";sfInitMap("sf-address-map");}}
- else if(a==="checkoutmap"){const el=$("#sf-check-map");if(el){el.style.display="block";sfInitMap("sf-check-map");}}
- else if(a==="savecheckoutaddress"){const address=F.a||"";if(!address.trim()){toast("Avval manzilni kiriting");return;}sfProfile.addresses=Array.isArray(sfProfile.addresses)?sfProfile.addresses:[];sfProfile.addresses.push({title:"Manzil "+(sfProfile.addresses.length+1),address,latitude:F.lat||null,longitude:F.lng||null});sfProfile.address=address;sfSaveProfile();toast("Manzil saqlandi");render();}
+ else if(a==="saveaddress"){const el=$("#sf-address");const title=$("#sf-address-title")?.value.trim()||"";const address=el?el.value.trim():"";if(!address){toast("Manzilni kiriting");return;}sfProfile.address=address;sfProfile.addresses=Array.isArray(sfProfile.addresses)?sfProfile.addresses:[];sfProfile.addresses.push({title,address,latitude:F.lat!=null&&Number.isFinite(Number(F.lat))?Number(F.lat):null,longitude:F.lng!=null&&Number.isFinite(Number(F.lng))?Number(F.lng):null});sfSaveProfile();toast("Manzil saqlandi");render();}
+ else if(a==="pickaddress"){const ad=(sfProfile.addresses||[])[Number(b.dataset.i)];if(ad){sfProfile.address=ad.address;F.a=ad.address;F.lat=ad.latitude;F.lng=ad.longitude;sfSaveProfile();view="addresses";render();const mapEl=$("#sf-address-map"),tools=$("#sf-address-tools");if(mapEl)mapEl.style.display="block";if(tools)tools.style.display="block";sfInitMap("sf-address-map");}}
+ else if(a==="usemap"){const el=$("#sf-address-map");if(el){el.style.display="block";const tools=$("#sf-address-tools");if(tools)tools.style.display="block";sfInitMap("sf-address-map");}}
+ else if(a==="checkoutmap"){const el=$("#sf-check-map");if(el){el.style.display="block";const tools=$("#sf-check-tools");if(tools)tools.style.display="block";sfInitMap("sf-check-map");}}
+ else if(a==="savecheckoutaddress"){const address=F.a||"";if(!address.trim()){toast("Avval manzilni kiriting");return;}sfProfile.addresses=Array.isArray(sfProfile.addresses)?sfProfile.addresses:[];sfProfile.addresses.push({title:"Manzil "+(sfProfile.addresses.length+1),address,latitude:F.lat!=null&&Number.isFinite(Number(F.lat))?Number(F.lat):null,longitude:F.lng!=null&&Number.isFinite(Number(F.lng))?Number(F.lng):null});sfProfile.address=address;sfSaveProfile();toast("Manzil saqlandi");render();}
  else if(a==="remove"){delete cart[b.dataset.i];persistCart();render();}
  else if(a==="applypromo"){sfPromo=$("#sf-promo")?.value.trim().toUpperCase()||"";const el=$("#sf-promo-result");if(el)el.textContent="Bu kod hozircha tekshirilmadi. Amaldagi promokodlar do‘kon tomonidan faollashtirilgach ishlaydi.";toast("Promokod tekshiruvi serverga ulanmagan");}
  else if(a==="loadorders"){const el=$("#sf-orders");if(el)el.innerHTML='<p class="sf-muted">Buyurtmalar tarixi Telegram akkauntingiz tasdiqlangach serverdan olinadi. Hozirgi serverda /api/my-orders endpointi mavjud.</p>'; }
@@ -640,7 +579,7 @@ document.addEventListener("input",e=>{
  if(d.sfp){sfProfile[d.sfp]=e.target.value;sfSaveProfile();}
 });
 document.addEventListener("change",e=>{
- if(e.target.id==="sf-check-address"){const ad=(sfProfile.addresses||[])[Number(e.target.value)];if(ad){F.a=ad.address;F.lat=ad.latitude;F.lng=ad.longitude;render();}}
+ if(e.target.id==="sf-check-address"){const ad=(sfProfile.addresses||[])[Number(e.target.value)];if(ad){F.a=ad.address;F.lat=ad.latitude;F.lng=ad.longitude;F.addressIndex=e.target.value;F.showCheckoutMap=true;render();const mapEl=$("#sf-check-map"),tools=$("#sf-check-tools");if(mapEl)mapEl.style.display="block";if(tools)tools.style.display="block";sfInitMap("sf-check-map");}}
 });
 /* ===== END SORA FLOWERS UPGRADE ===== */
 
