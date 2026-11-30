@@ -678,6 +678,16 @@ function render(){
 function shrink(file){return new Promise((ok,no)=>{const im=new Image(),u=URL.createObjectURL(file);im.onload=()=>{const r=Math.min(1,640/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*r);c.height=Math.round(im.height*r);c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL("image/jpeg",.72))};im.onerror=no;im.src=u})}
 async function send(){
  if(!Object.keys(cart).length){toast("Savatcha boʻsh");return}
+ // Visible inputs may already contain profile defaults while F has not been edited yet.
+ const checkoutName=$('[data-f="n"]')?.value.trim()||"";
+ const checkoutPhone=$('[data-f="p"]')?.value.trim()||"";
+ const checkoutAddress=$('[data-f="a"]')?.value.trim()||"";
+ const selectedAddress=$("#sf-check-address")?.value||"";
+ const savedAddresses=Array.isArray(sfProfile.addresses)?sfProfile.addresses:[];
+ const pickedAddress=selectedAddress!==""?(savedAddresses[Number(selectedAddress)]?.address||""):"";
+ F.n=checkoutName||F.n||sfProfile.name||"";
+ F.p=checkoutPhone||F.p||sfProfile.phone||"";
+ F.a=checkoutAddress||pickedAddress||F.a||sfProfile.address||"";
  if(!F.n||!F.p||!F.a){toast("Ism, telefon va manzilni toʻldiring");return}
  const digits=String(F.p).replace(/\D/g,"");if(digits.length<9||digits.length>15){toast("Telefon raqamni toʻgʻri kiriting");return}
  const lines=Object.keys(cart).map(i=>{const x=S.items[i];return x?{name:x.name,qty:cart[i],price:Number(x.price)||0}:null}).filter(Boolean);
@@ -848,7 +858,7 @@ function checkout(){
  h+='<section class="sf-card"><h3>Buyurtma ma’lumotlari</h3>'+
  '<label>Ism va familiya *</label><input data-f="n" placeholder="Ismingiz" value="'+esc(F.n||sfProfile.name||"")+'">'+
  '<label>Telefon raqami *</label><input data-f="p" type="tel" placeholder="+998 XX XXX XX XX" value="'+esc(F.p||sfProfile.phone||"")+'">'+
- '<label>Saqlangan manzil</label><select id="sf-check-address"><option value="">Yangi manzil kiritaman</option>'+((Array.isArray(sfProfile.addresses)?sfProfile.addresses:[]).map((a,i)=>'<option value="'+i+'" '+(F.addressIndex===String(i)?'selected':'')+'>'+esc(a.title||("Manzil "+(i+1)))+' — '+esc(a.address)+'</option>').join(""))+'</select>'+
+ '<label>Saqlangan manzil</label><select id="sf-check-address"><option value="">Yangi manzil kiritaman</option>'+((Array.isArray(sfProfile.addresses)?sfProfile.addresses:[]).map((a,i)=>'<option value="'+i+'" '+((F.addressIndex===String(i)||(!F.addressIndex&&a.address===sfProfile.address))?'selected':'')+'>'+esc(a.title||("Manzil "+(i+1)))+' — '+esc(a.address)+'</option>').join(""))+'</select>'+
  '<label>Yetkazib berish manzili *</label><textarea data-f="a" rows="2" placeholder="Toshkent shahri, tuman, ko‘cha, uy">'+esc(F.a||sfProfile.address||"")+'</textarea>'+
  '<div class="sf-address-actions"><button class="ghost" data-a="checkoutmap">📍 Xaritadan manzil tanlash</button><button class="ghost" data-a="savecheckoutaddress">＋ Manzilni saqlash</button></div><div class="sf-map-tools" id="sf-check-tools" style="display:none"><div class="sf-map-search"><input id="sf-check-search" type="text" placeholder="Toshkent bo‘yicha manzil qidirish"><button type="button" data-sf-map-action="search" data-map="sf-check-map">Qidirish</button></div><div class="sf-map-row"><button type="button" data-sf-map-action="locate" data-map="sf-check-map">◎ Mening joylashuvim</button><span id="sf-check-status" aria-live="polite"></span></div></div><div id="sf-check-map" class="sf-map" style="display:none"></div>'+
  '<label>Yetkazib berish vaqti</label><input data-f="t" placeholder="Masalan: bugun 18:00–20:00" value="'+esc(F.t||"")+'">'+
