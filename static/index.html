@@ -918,7 +918,7 @@ async function sfLoadCatalog(){
    for(const x of pr.items){
     const source=x.source_name||x.name;
     const prev=oldItems.get(source)||oldItems.get(x.name)||{};
-    const item={...prev,name:x.name,price:Number(x.price)||0,cat:x.category||x.cat||"",desc:x.description||x.desc||"",out:!!x.out};
+    const item={...prev,name:x.name,price:Number(x.price)||0,cat:x.category||x.cat||"",desc:x.description||x.desc||"",out:!!x.out,wt:x.wt||"",tp:x.tp||"",lt:Number(x.lt)||0,df:Number(x.df)||0,tx:!!x.tx};
     if(x.img)item.img=x.img;
     const idx=nextItems.length;nextItems.push(item);
     const q=Number(oldCart[source]||oldCart[x.name]||0);if(q>0)nextCart[idx]=q;
