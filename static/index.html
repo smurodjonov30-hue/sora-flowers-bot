@@ -132,6 +132,29 @@ h1 i,.qa .ic,.add{color:var(--ac)!important}.rb,.pri,.seg .on,.dock .on,.dock .m
 .sf-petal{position:fixed;z-index:99998;pointer-events:none;width:7px;height:11px;border-radius:80% 10% 80% 10%;background:#E9A9B8;opacity:.9}
 @media(prefers-reduced-motion:reduce){.card,.sf-flight,.sf-petal,.sf-cart-bump{animation:none!important;transition:none!important}}
 
+
+
+/* SORA FLOWERS v7 visual reliability and motion polish */
+.sf-product-image{display:block;width:100%;height:100%;min-height:180px;aspect-ratio:1/1.08;object-fit:cover;background:#fff9f6}
+.card .im{min-height:180px;background:#fff9f6}
+.card .im:has(.sf-product-image:not([src])){background:#fff9f6}
+.sf-flight{width:72px;height:88px;z-index:100000}
+.sf-flight img{width:54px;height:58px;object-fit:contain;background:#fff;border-radius:14px;padding:3px;position:relative;z-index:2}
+.sf-flight:before{top:-2px;left:5px;width:62px;height:29px;border-radius:30px 30px 10px 10px;background:linear-gradient(135deg,#f7d9df 0%,#fff 48%,#e8c6d0 100%);border:1px solid #d99aaa;box-shadow:0 4px 12px rgba(185,74,104,.22)}
+.sf-flight:after{top:25px;left:35px;height:8px;background:#b94a68}
+.sf-petal{position:fixed;z-index:99999;width:9px;height:13px;border-radius:80% 10% 80% 10%;background:#e9a9ba;pointer-events:none}
+.dock.sf-dock{padding:8px 7px calc(8px + env(safe-area-inset-bottom,0px));gap:5px}
+.dock.sf-dock .sf-tab{min-width:0;flex:1;display:flex;align-items:center;justify-content:center;gap:7px;overflow:hidden}
+.dock.sf-dock .sf-tab.is-active{padding-left:13px;padding-right:13px;transform:translateY(-3px);box-shadow:0 5px 15px rgba(185,74,104,.16)}
+.dock.sf-dock .sf-tab-label{display:inline-block;max-width:0;opacity:0;font-size:11px;font-weight:600}
+.dock.sf-dock .sf-tab.is-active .sf-tab-label{max-width:76px;opacity:1}
+.dock.sf-dock .sf-tab:active{transform:scale(.92)}
+.card .hr:active,.card .add:active{transform:scale(.88)}
+.card .hr,.card .add{transition:transform .2s ease,background .2s ease,box-shadow .2s ease}
+.card .hr.on{animation:sf-heart-pop .35s ease}
+@keyframes sf-heart-pop{50%{transform:scale(1.25)}}
+.sf-cart-bump{animation:sf-cart-bump .55s cubic-bezier(.2,.8,.2,1)}
+@media(prefers-reduced-motion:reduce){.sf-product-image,.dock.sf-dock .sf-tab,.card .hr,.card .add{transition:none!important;animation:none!important}}
 </style><script src="https://telegram.org/js/telegram-web-app.js"></script>
 
 <style id="sf-upgrade-style">
@@ -533,6 +556,24 @@ body{background:radial-gradient(80% 34% at 100% 0%,rgba(247,217,223,.55),transpa
 .card{border:1px solid rgba(241,228,225,.85);box-shadow:0 8px 24px rgba(75,42,52,.065)}
 @media(prefers-reduced-motion:reduce){.sf-tab,.sf-tab-label,.sf-flight,.sf-petal,.sf-cart-bump,.card{animation:none!important;transition:none!important}}
 </style>
+
+<style id="sf-v71-florist-theme-and-nav">
+:root{color-scheme:light;--bg:#FFF9F6;--cd:#FFFFFF;--gl:rgba(255,255,255,.88);--tx:#2E2528;--mu:#7A6B70;--ac:#B94A68;--on:#FFFFFF;--bd:#F1E4E1;--pe:#F7D9DF;--g1:rgba(247,217,223,.72);--g2:rgba(168,191,160,.34);--sh:0 10px 30px rgba(92,48,57,.09)}
+body{background:radial-gradient(75% 36% at 100% 0%,rgba(247,217,223,.45),transparent 70%),radial-gradient(85% 40% at 0% 8%,rgba(168,191,160,.22),transparent 72%),var(--bg)}
+.dock.sf-dock{left:12px;right:12px;bottom:calc(9px + env(safe-area-inset-bottom,0px));min-height:70px;padding:8px;gap:4px;background:rgba(255,255,255,.94);border:1px solid rgba(185,74,104,.12);border-radius:25px;box-shadow:0 12px 34px rgba(92,48,57,.14)}
+.dock.sf-dock .sf-tab{flex:1 1 0;min-width:0;height:54px;min-height:54px;padding:0 5px;gap:6px;color:#806F74;border-radius:18px;transition:flex .42s cubic-bezier(.2,.9,.25,1.12),background-color .28s ease,color .28s ease,box-shadow .28s ease}
+.dock.sf-dock .sf-tab.is-active{flex:2.12 1 0;background:#B94A68;color:#fff;box-shadow:0 5px 14px rgba(185,74,104,.24);padding:0 9px}
+.dock.sf-dock .sf-tab-icon{flex:0 0 24px;width:24px;height:24px}
+.dock.sf-dock .sf-tab .ic{width:22px;height:22px}
+.dock.sf-dock .sf-tab-label{font-size:11px;letter-spacing:-.15px}
+.dock.sf-dock .sf-cart-badge{background:#A8BFA0;color:#fff;border-color:#fff}
+.sf-product-image{display:block;width:100%;height:100%;object-fit:cover;background:#F7EFEC}
+.sf-featured-grid .im,.card .im{background:#F7EFEC;overflow:hidden}
+.ph{display:grid;place-items:center;min-height:150px;width:100%;height:100%;background:linear-gradient(135deg,#FFF9F6,#F7D9DF);color:#A8BFA0;font-size:32px}
+@media(max-width:390px){.dock.sf-dock{left:8px;right:8px;gap:2px;padding:6px}.dock.sf-dock .sf-tab{height:52px;min-height:52px;gap:3px;padding:0 3px}.dock.sf-dock .sf-tab.is-active{flex:2.3 1 0;padding:0 5px}.dock.sf-dock .sf-tab-label{font-size:10px}.dock.sf-dock .sf-tab-icon{flex-basis:22px;width:22px}.dock.sf-dock .sf-tab .ic{width:21px;height:21px}}
+@media(prefers-reduced-motion:reduce){.dock.sf-dock .sf-tab,.dock.sf-dock .sf-tab-label,.dock.sf-dock .sf-tab .ic{transition:none!important;animation:none!important}}
+</style>
+
 </head><body>
 <div id="app"></div><div id="t"></div>
 <script id="data" type="application/json">{"items":[{"name":"Oqqush tuvakdagi kaktus kompozitsiyasi","size":"","price":150000,"img":"/static/products/store-item-01.webp","out":false,"cat":"Sukkulent","desc":"Oqqush shaklidagi dekorativ tuvakda kaktuslar va bezak gullari.","lt":5,"wt":"Kam","tp":"18–30°C","df":1,"tx":false},{"name":"Rangli mini kaktuslar","size":"","price":30000,"img":"/static/products/store-item-02.webp","out":false,"cat":"Sukkulent","desc":"Rangli mini kaktuslar. Har bir tuvak uchun narx.","lt":5,"wt":"Juda kam","tp":"18–30°C","df":1,"tx":false},{"name":"O‘rdak tuvakdagi kaktus kompozitsiyasi","size":"","price":130000,"img":"/static/products/store-item-03.webp","out":false,"cat":"Sukkulent","desc":"O‘rdak shaklidagi sariq tuvakda kaktuslar va dekorativ bezaklar.","lt":5,"wt":"Kam","tp":"18–30°C","df":1,"tx":false},{"name":"Shisha idishdagi kaktus kompozitsiyasi","size":"","price":150000,"img":"/static/products/store-item-04.webp","out":false,"cat":"Sukkulent","desc":"Shisha idish ichida kaktuslar va mayda dekorativ bezaklar.","lt":5,"wt":"Kam","tp":"18–30°C","df":1,"tx":false},{"name":"Lucky Bamboo — sariq tuvakda","size":"","price":180000,"img":"/static/products/store-item-05.webp","out":false,"cat":"Bargli","desc":"Sariq dekorativ tuvakdagi lucky bamboo kompozitsiyasi.","lt":4,"wt":"O‘rtacha","tp":"18–28°C","df":1,"tx":false},{"name":"Lucky Bamboo — fil tuvakda","size":"","price":150000,"img":"/static/products/store-item-06.webp","out":false,"cat":"Bargli","desc":"Fil shaklidagi oq tuvakdagi lucky bamboo kompozitsiyasi.","lt":4,"wt":"O‘rtacha","tp":"18–28°C","df":1,"tx":false},{"name":"Kaktus kompozitsiyasi — sariq tuvakda","size":"","price":150000,"img":"/static/products/store-item-07.webp","out":false,"cat":"Sukkulent","desc":"Sariq dekorativ tuvakdagi turli kaktuslar va bezaklar.","lt":5,"wt":"Kam","tp":"18–30°C","df":1,"tx":false},{"name":"Lucky Bamboo — 35 sm","size":"35 sm","price":150000,"img":"/static/products/store-item-08.webp","out":false,"cat":"Bargli","desc":"O‘rilgan lucky bamboo, balandligi 35 sm.","lt":4,"wt":"O‘rtacha","tp":"18–28°C","df":1,"tx":false},{"name":"Lucky Bamboo — 24 sm","size":"24 sm","price":100000,"img":"/static/products/store-item-09.webp","out":false,"cat":"Bargli","desc":"Kichik o‘lchamdagi o‘rilgan lucky bamboo, balandligi 24 sm.","lt":4,"wt":"O‘rtacha","tp":"18–28°C","df":1,"tx":false},{"name":"Spatifillum (Ayol baxti)","size":"","price":300000,"img":"/static/products/store-item-10.webp","out":false,"cat":"Gulli","desc":"Yirik yashil barglari va oq guli bilan mashhur xona o‘simligi.","lt":3,"wt":"O‘rtacha","tp":"18–27°C","df":1,"tx":false},{"name":"Lucky Bamboo — 150 sm","size":"150 sm","price":1800000,"img":"/static/products/store-item-11.webp","out":false,"cat":"Bargli","desc":"Balandligi 150 sm bo‘lgan katta o‘rilgan lucky bamboo.","lt":4,"wt":"O‘rtacha","tp":"18–28°C","df":2,"tx":false},{"name":"Lucky Bamboo — 180–200 sm","size":"180–200 sm","price":1200000,"img":"/static/products/store-item-12.webp","out":false,"cat":"Bargli","desc":"Balandligi 180–200 sm bo‘lgan yirik o‘rilgan lucky bamboo.","lt":4,"wt":"O‘rtacha","tp":"18–28°C","df":2,"tx":false},{"name":"Paxira — 160–180 sm","size":"160–180 sm","price":800000,"img":"/static/products/store-item-13.webp","out":false,"cat":"Bargli","desc":"Tanasi o‘rilgan dekorativ paxira. Balandligi 160–180 sm.","lt":4,"wt":"O‘rtacha","tp":"18–28°C","df":2,"tx":false},{"name":"Shefflera — 100 sm","size":"100 sm","price":400000,"img":"/static/products/store-item-14.webp","out":false,"cat":"Bargli","desc":"Balandligi 100 sm bo‘lgan ixcham, ko‘p bargli shefflera.","lt":4,"wt":"O‘rtacha","tp":"18–27°C","df":1,"tx":false},{"name":"Shefflera — katta","size":"","price":700000,"img":"/static/products/store-item-15.webp","out":false,"cat":"Bargli","desc":"Yirik va zich bargli shefflera, pol uchun dekorativ o‘simlik.","lt":4,"wt":"O‘rtacha","tp":"18–27°C","df":2,"tx":false},{"name":"Epipremnum — sariq-yashil","size":"","price":550000,"img":"/static/products/store-item-16.webp","out":false,"cat":"Bargli","desc":"Sariq-yashil naqshli barglari bilan ajralib turadigan dekorativ o‘simlik.","lt":4,"wt":"O‘rtacha","tp":"18–27°C","df":1,"tx":false},{"name":"Filodendron — yashil","size":"","price":650000,"img":"/static/products/store-item-17.webp","out":false,"cat":"Bargli","desc":"Yirik, yaltiroq yashil bargli dekorativ xona o‘simligi.","lt":4,"wt":"O‘rtacha","tp":"18–27°C","df":1,"tx":false},{"name":"Dratsena — turli ko‘rinishlar","cat":"Bargli","price":550000,"img":"/static/products/store-item-18.webp","gallery":["/static/products/store-gallery-18-01.webp","/static/products/store-gallery-18-02.webp","/static/products/store-gallery-18-03.webp","/static/products/store-gallery-18-04.webp","/static/products/store-gallery-18-05.webp","/static/products/store-gallery-18-06.webp","/static/products/store-gallery-18-07.webp","/static/products/store-gallery-18-08.webp","/static/products/store-gallery-18-09.webp","/static/products/store-gallery-18-10.webp","/static/products/store-gallery-18-11.webp"],"desc":"Dratsena — uy va ofis uchun mos manzarali xona o‘simligi. Galereyada bir nechta rakurs va ko‘rinishlar berilgan."},{"name":"Zamiokulkas — katta tuvakda","size":"","price":450000,"img":"/static/products/store-item-19.webp","out":false,"cat":"Bargli","desc":"Qalin, to‘q yashil bargli, parvarishi nisbatan oson zamiokulkas.","lt":4,"wt":"O‘rtacha","tp":"18–28°C","df":2,"tx":false,"gallery":["/static/products/store-gallery-19-01.webp"]},{"name":"Dieffenbachia — dekorativ bargli","size":"","price":650000,"img":"/static/products/store-item-20.webp","out":false,"cat":"Bargli","desc":"Yirik, naqshli yashil-sariq barglari bilan xonaga yorqin ko‘rinish beradi.","lt":4,"wt":"O‘rtacha","tp":"18–28°C","df":2,"tx":false,"gallery":["/static/products/store-gallery-20-01.webp"]},{"name":"Lucky Bamboo — 120–140 sm","size":"","price":600000,"img":"/static/products/store-item-21.webp","out":false,"cat":"Bargli","desc":"120–140 sm balandlikdagi lucky bamboo kompozitsiyasi.","lt":4,"wt":"O‘rtacha","tp":"18–28°C","df":2,"tx":false},{"name":"Mini kaktuslar — shisha idishda","size":"","price":85000,"img":"/static/products/store-item-22.webp","out":false,"cat":"Sukkulent","desc":"Rang-barang mayda kaktuslar shaffof shisha idishda. Sovg‘a uchun ham mos.","lt":5,"wt":"Kam","tp":"18–30°C","df":1,"tx":false},{"name":"Sukkulent — dekorativ kuchuk tuvakda","size":"","price":100000,"img":"/static/products/store-item-23.webp","out":false,"cat":"Sukkulent","desc":"Kuchuk shaklidagi dekorativ tuvakdagi rang-barang sukkulent kompozitsiyasi.","lt":5,"wt":"Kam","tp":"18–30°C","df":1,"tx":false},{"name":"Kaktus kompozitsiyasi — dumaloq tuvakda","size":"","price":130000,"img":"/static/products/store-item-24.webp","out":false,"cat":"Sukkulent","desc":"Turli kaktuslar va dekorativ toshlardan tuzilgan kompozitsiya.","lt":5,"wt":"Kam","tp":"18–30°C","df":1,"tx":false},{"name":"Baxt bambugi — Mushukcha tuvakda","size":"","price":100000,"img":"/static/products/store-item-25.webp","out":true,"cat":"Bargli","desc":"Dracaena sanderiana (Lucky Bamboo). Yashil poyalari va mushukcha shaklidagi dekorativ tuvagi bilan uy yoki ofis uchun chiroyli kompozitsiya.","wt":"Tuproqning ustki qatlami quriganda","tp":"18–30°C","lt":3,"df":1,"tx":true},{"name":"Baxt bambugi — Cho‘chqacha tuvakda","size":"","price":100000,"img":"/static/products/store-item-26.webp","out":true,"cat":"Bargli","desc":"Dracaena sanderiana (Lucky Bamboo). Yorqin yashil barglari va cho‘chqacha shaklidagi sopol tuvagi bilan sovg‘a uchun mos.","wt":"Tuproqning ustki qatlami quriganda","tp":"18–30°C","lt":3,"df":1,"tx":true},{"name":"Tugmacha sukkulent — Crassula perforata","size":"","price":100000,"img":"/static/products/store-item-27.webp","out":true,"cat":"Sukkulent","desc":"Crassula perforata (String of Buttons). Barglari tangachadek ustma-ust joylashgan ixcham sukkulent. Yorug‘ joyni yoqtiradi va tuproq to‘liq qurigandan keyin sug‘oriladi.","wt":"Tuproq to‘liq quriganda (10–14 kun atrofida)","tp":"10–30°C","lt":5,"df":1,"tx":true},{"name":"Baxt bambugi — Bantli tuvakda","size":"","price":100000,"img":"/static/products/store-item-28.webp","out":true,"cat":"Bargli","desc":"Dracaena sanderiana (Lucky Bamboo). Yashil bambuk ko‘rinishidagi poyalari va qizil bant bezakli tuvagi bilan interyer uchun dekorativ gul.","wt":"Tuproqning ustki qatlami quriganda","tp":"18–30°C","lt":3,"df":1,"tx":true},{"name":"Baxt bambugi — Tarvuz tuvakda","size":"","price":100000,"img":"/static/products/store-item-29.webp","out":true,"cat":"Bargli","desc":"Dracaena sanderiana (Lucky Bamboo). Tarvuz shaklidagi rangli tuvakdagi yashil kompozitsiya. Yorug‘, bevosita quyosh tushmaydigan joyda yaxshi o‘sadi.","wt":"Tuproqning ustki qatlami quriganda","tp":"18–30°C","lt":3,"df":1,"tx":true},{"name":"Baxt bambugi — Xitoy naqshli tuvakda","size":"","price":100000,"img":"/static/products/store-item-30.webp","out":true,"cat":"Bargli","desc":"Dracaena sanderiana (Lucky Bamboo). Xitoycha naqshli dekorativ tuvakdagi baxt bambugi — uy va ofis uchun o‘ziga xos sovg‘a.","wt":"Tuproqning ustki qatlami quriganda","tp":"18–30°C","lt":3,"df":1,"tx":true}],"tg":""}</script>
@@ -555,11 +596,11 @@ const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",
 const total=()=>Object.keys(cart).reduce((a,i)=>a+S.items[i].price*cart[i],0);
 function toast(m){const t=$("#t");t.textContent=m;t.style.display="block";setTimeout(()=>t.style.display="none",2800)}
 const CATS=["Gulli","Orxideya","Bargli","Palma","Sukkulent"];let sfDeliveryFees={standard:20000,express:30000,bts:43750},sfDeliveryLabels={standard:"Standard",express:"Tezkor",bts:"BTS pochta"};
-const IMG=x=>x.img?'<img src="'+x.img+'" alt="'+esc(x.name)+'" loading="lazy" decoding="async">':'<div class="ph">🌿</div>';
+const IMG=(x,i)=>{const fallback='/static/products/store-item-'+String((Number.isInteger(Number(i))?Number(i):S.items.indexOf(x))+1).padStart(2,'0')+'.webp';const src=(x&&typeof x.img==='string'&&x.img.trim())?x.img:fallback;return '<img class="sf-product-image" src="'+esc(src)+'" data-fallback="'+fallback+'" alt="'+esc(x&&x.name||'Sora Flowers mahsuloti')+'" loading="lazy" decoding="async" onerror="if(this.dataset.fallback&&this.src!==new URL(this.dataset.fallback,location.href).href){this.src=this.dataset.fallback}else{this.onerror=null;this.replaceWith(Object.assign(document.createElement(\'div\'),{className:\'ph\',textContent:\'🌿\'}))}">'};
 const P={search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',bag:'<path d="M6 8h12l-1 12H7z"/><path d="M9 8a3 3 0 0 1 6 0"/>',pin:'<path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',heart:'<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',leaf:'<path d="M5 19c0-8 5-13 14-14 0 9-5 14-13 14z"/><path d="M5 19c3-5 6-7 9-8"/>',home:'<path d="M4 11l8-7 8 7v9H4z"/>',cart:'<path d="M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 1.9-1.4L22 8H6"/><circle cx="10" cy="21" r="1"/><circle cx="18" cy="21" r="1"/>',plus:'<path d="M12 5v14M5 12h14"/>'};
 const ic=n=>'<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+P[n]+'</svg>';
 function card(x,i,n){const q=cart[i]||0,ok=x.price&&!x.out&&!canEdit,dn=flash===i;
- return '<article class="card'+(x.out?' out':'')+'" data-a="open" data-i="'+i+'" style="animation-delay:'+Math.min(n*.05,.4)+'s"><div class="im">'+IMG(x)+(x.out?'<i class="tag">Tugagan</i>':'')+(canEdit?'<span class="ed2">✎</span>':'<button class="hr'+(fav[i]?' on':'')+'" data-a="h" data-i="'+i+'" aria-label="Sevimli">'+ic('heart')+'</button>')+'</div><div class="in"><h3>'+esc(x.name||'Yangi gul')+'</h3><small>'+esc(x.cat||'')+'</small><div class="ft"><span class="pr">'+(x.price?fmt(x.price):'<span class="mu">Narxi tez orada</span>')+'</span>'+(ok?'<button class="add'+(dn?' done':'')+'" data-a="p" data-i="'+i+'" aria-label="Savatga">'+(dn?ic('check'):q?q:ic('plus'))+'</button>':'')+'</div></div></article>'}
+ return '<article class="card'+(x.out?' out':'')+'" data-a="open" data-i="'+i+'" style="animation-delay:'+Math.min(n*.05,.4)+'s"><div class="im">'+IMG(x,i)+(x.out?'<i class="tag">Tugagan</i>':'')+(canEdit?'<span class="ed2">✎</span>':'<button class="hr'+(fav[i]?' on':'')+'" data-a="h" data-i="'+i+'" aria-label="Sevimli">'+ic('heart')+'</button>')+'</div><div class="in"><h3>'+esc(x.name||'Yangi gul')+'</h3><small>'+esc(x.cat||'')+'</small><div class="ft"><span class="pr">'+(x.price?fmt(x.price):'<span class="mu">Narxi tez orada</span>')+'</span>'+(ok?'<button class="add'+(dn?' done':'')+'" data-a="p" data-i="'+i+'" aria-label="Savatga">'+(dn?ic('check'):q?q:ic('plus'))+'</button>':'')+'</div></div></article>'}
 function vis(){const k=qs.toLowerCase();return S.items.map((x,i)=>[x,i]).filter(a=>(canEdit||a[0].name)&&(!flt||(flt==="♥"?fav[a[1]]:a[0].cat===flt))&&(!k||(a[0].name||"").toLowerCase().includes(k)))}
 function gridH(){const L=vis();return L.length?'<div class="grid">'+L.map((a,n)=>card(a[0],a[1],n)).join("")+'</div>':'<p class="empty">Hech narsa topilmadi</p>'}
 function go(t){if(t==="top")scrollTo({top:0,behavior:"smooth"});else{const e=t==="info"?$(".info"):$("#cat");if(e)e.scrollIntoView({behavior:"smooth",block:"start"})}}
@@ -616,7 +657,7 @@ function checkout(){
  const ks=Object.keys(cart),n=ks.reduce((a,k)=>a+cart[k],0);
  let h='<div class="pad" style="padding-top:calc(16px + env(safe-area-inset-top,0px))"><h2>Savatcha</h2>';
  if(!ks.length)return h+'<p class="empty" style="padding:30px 0">Savatchangiz hozircha boʻsh</p><div style="text-align:center"><button class="pri" data-a="home">Katalogga oʻtish</button></div></div>'+dock(0);
- ks.forEach(i=>{const x=S.items[i];h+='<div class="ci"><div class="cim">'+IMG(x)+'</div><div class="cin"><b>'+esc(x.name)+'</b><span class="mu">'+fmt(x.price)+'</span></div><div class="qty"><button data-a="m" data-i="'+i+'">−</button><b>'+cart[i]+'</b><button data-a="p" data-i="'+i+'">+</button></div></div>'});
+ ks.forEach(i=>{const x=S.items[i];h+='<div class="ci"><div class="cim">'+IMG(x,Number(i))+'</div><div class="cin"><b>'+esc(x.name)+'</b><span class="mu">'+fmt(x.price)+'</span></div><div class="qty"><button data-a="m" data-i="'+i+'">−</button><b>'+cart[i]+'</b><button data-a="p" data-i="'+i+'">+</button></div></div>'});
  h+='<div class="row"><span>Jami</span><b>'+fmt(total())+'</b></div><div style="height:10px"></div>';
  h+=[["n","Ismingiz","text"],["p","Telefon raqam","tel"],["a","Manzil (Toshkent)","text"],["t","Yetkazish vaqti (ixtiyoriy)","text"]].map(f=>'<input data-f="'+f[0]+'" placeholder="'+f[1]+'" type="'+f[2]+'" value="'+esc(F[f[0]])+'" '+(f[0]==="n"||f[0]==="p"||f[0]==="a"?'required':'')+'>').join("");
  h+='<label class="lb" style="display:block;margin:14px 0 7px">Toʻlov usuli</label><select data-f="pay" style="width:100%;padding:14px;border:1px solid var(--bd);border-radius:14px;background:var(--cd);color:var(--tx);font:inherit"><option value="cash"'+((F.pay||"cash")==="cash"?' selected':'')+'>Naqd pul — yetkazilganda</option><option value="payme" disabled>Payme — tez orada ulanadi</option><option value="click" disabled>Click — tez orada ulanadi</option></select>';
@@ -710,6 +751,7 @@ function render(){
  if(document.getElementById("sf-address-map")&&document.getElementById("sf-address-map").style.display!=="none")sfInitMap("sf-address-map");
  const c2=$(".car");if(c2)c2.scrollLeft=sl;scrollTo(0,y)}
 function shrink(file){return new Promise((ok,no)=>{const im=new Image(),u=URL.createObjectURL(file);im.onload=()=>{const r=Math.min(1,640/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*r);c.height=Math.round(im.height*r);c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL("image/jpeg",.72))};im.onerror=no;im.src=u})}
+let sfReceiptData = null;
 async function send(){
  if(!Object.keys(cart).length){toast("Savatcha boʻsh");return}
  // Visible inputs may already contain profile defaults while F has not been edited yet.
@@ -723,6 +765,7 @@ async function send(){
  F.p=checkoutPhone||F.p||sfProfile.phone||"";
  F.a=checkoutAddress||pickedAddress||F.a||sfProfile.address||"";
  if(!F.n||!F.p||!F.a){toast("Ism, telefon va manzilni toʻldiring");return}
+ if((F.pay||"cash")==="card_transfer"&&!sfReceiptData){toast("To‘lov chekini rasm sifatida biriktiring");return}
  const digits=String(F.p).replace(/\D/g,"");if(digits.length<9||digits.length>15){toast("Telefon raqamni toʻgʻri kiriting");return}
  const lines=Object.keys(cart).map(i=>{const x=S.items[i];return x?{name:x.name,qty:cart[i],price:Number(x.price)||0}:null}).filter(Boolean);
  const deliveryMethod=F.delivery_method||"standard";const order={customer:{name:F.n,phone:F.p,address:F.a,delivery_time:F.t||"",note:F.note||"",latitude:Number.isFinite(Number(F.lat))?Number(F.lat):null,longitude:Number.isFinite(Number(F.lng))?Number(F.lng):null},delivery_method:deliveryMethod,payment_method:F.pay||"cash",items:lines,total:total()+(sfDeliveryFees[deliveryMethod]||sfDeliveryFees.standard)};
@@ -733,7 +776,12 @@ async function send(){
      if(!contentType.includes('application/json')){const body=await resp.text();throw new Error('Render serveridan JSON javob kelmadi (HTTP '+resp.status+'). Render deploy va API manzilini tekshiring.');}
      const data=await resp.json();
      if(!resp.ok)throw new Error(data.detail||'Buyurtma yuborilmadi');
-     cart={};persistCart();sfPushState();F={};view='';render();toast('Buyurtma qabul qilindi! №'+data.order_id);try{tgApp.HapticFeedback.notificationOccurred('success')}catch(e){};return;
+     if((F.pay||"cash")==="card_transfer"){
+       const rr=await fetch(SF_API+'/api/orders/'+data.order_id+'/receipt',{method:'POST',headers:{'Content-Type':'application/json','X-Telegram-Init-Data':tgApp.initData},body:JSON.stringify({image_data:sfReceiptData})});
+       const rd=await rr.json().catch(()=>({}));
+       if(!rr.ok)throw new Error('Buyurtma №'+data.order_id+' yaratildi, lekin chek yuborilmadi: '+(rd.detail||'Qayta urinib ko‘ring'));
+     }
+     sfReceiptData=null;cart={};persistCart();sfPushState();F={};view='';render();toast('Buyurtma qabul qilindi! №'+data.order_id);try{tgApp.HapticFeedback.notificationOccurred('success')}catch(e){};return;
    } catch(err){toast(err.message||'Server bilan aloqa yoʻq');return;}
  }
  // Browser preview fallback: opens Telegram chat; real Mini App orders use the verified server endpoint above.
@@ -755,7 +803,7 @@ async function save(){
 /* Lightweight product-to-cart flight: image + CSS parachute, no external animation library. */
 function sfFlyToCart(sourceButton){
  try{
-  if(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const card=sourceButton&&sourceButton.closest('.card');
   const image=card&&card.querySelector('.im img');
   const target=document.querySelector('.dock [data-a="co"],.dock [data-a="cart"],.sf-dock [data-a="co"]');
@@ -767,12 +815,12 @@ function sfFlyToCart(sourceButton){
   const dx=tx-x,dy=ty-y;
   const anim=flyer.animate([
    {transform:'translate3d(0,0,0) scale(1)',opacity:1,offset:0},
-   {transform:`translate3d(${dx*.35}px,${Math.min(-70,dy*.25)}px,0) scale(.88) rotate(-8deg)`,opacity:1,offset:.38},
+   {transform:`translate3d(${dx*.35}px,${Math.min(-125,dy*.42)}px,0) scale(.88) rotate(-8deg)`,opacity:1,offset:.38},
    {transform:`translate3d(${dx}px,${dy}px,0) scale(.22) rotate(10deg)`,opacity:.25,offset:1}
   ],{duration:760,easing:'cubic-bezier(.22,.75,.25,1)'});
   anim.onfinish=()=>{flyer.remove();target.classList.remove('sf-cart-bump');void target.offsetWidth;target.classList.add('sf-cart-bump');setTimeout(()=>target.classList.remove('sf-cart-bump'),450)};
   anim.oncancel=()=>flyer.remove();
-  for(let k=0;k<3;k++){const petal=document.createElement('i');petal.className='sf-petal';petal.style.left=(x+22+Math.random()*12)+'px';petal.style.top=(y+18+Math.random()*12)+'px';document.body.appendChild(petal);const pa=petal.animate([{transform:'translate(0,0) rotate(0deg)',opacity:.9},{transform:`translate(${(Math.random()-.5)*80}px,${35+Math.random()*45}px) rotate(${90+Math.random()*180}deg)`,opacity:0}],{duration:620+Math.random()*180,easing:'ease-out'});pa.onfinish=()=>petal.remove()}
+  for(let k=0;k<3;k++){const petal=document.createElement('i');petal.className='sf-petal';petal.style.left=(x+22+Math.random()*12)+'px';petal.style.top=(y+18+Math.random()*12)+'px';document.body.appendChild(petal);const pa=petal.animate([{transform:'translate(0,0) rotate(0deg)',opacity:.9},{transform:`translate(${(Math.random()-.5)*80}px,${35+Math.random()*45}px) rotate(${90+Math.random()*180}deg)`,opacity:0}],{duration:reduced?280:850+Math.random()*250,easing:'ease-out'});pa.onfinish=()=>petal.remove()}
  }catch(err){/* Animation is decorative; cart action must never depend on it. */}
 }
 
@@ -789,10 +837,16 @@ document.addEventListener("click",async e=>{
  if(["profile","favorites","myorders","addresses","reviews","support","saveprofile","editprofile","saveaddress","pickaddress","usemap","checkoutmap","savecheckoutaddress","remove","applypromo","loadorders","faq","sendreview"].includes(a))return;
  render()});
 function onEdit(e){const t=e.target,d=t.dataset;
- if(d.q!==undefined){qs=t.value;const g=$("#gw");if(g)g.innerHTML=gridH()}else if(d.f){F[d.f]=t.type==="radio"?(t.checked?t.value:F[d.f]):t.value; if(d.f==="delivery_method")render();}
+ if(d.q!==undefined){qs=t.value;const g=$("#gw");if(g)g.innerHTML=gridH()}else if(d.f){F[d.f]=t.type==="radio"?(t.checked?t.value:F[d.f]):t.value; if(d.f==="delivery_method"||d.f==="pay")render();}
  else if(d.s)S[d.s]=t.value;
  else if(d.k){const v=t.type==="checkbox"?t.checked:d.k==="price"?Number(t.value):t.value;S.items[d.i][d.k]=v}}
 document.addEventListener("input",onEdit);document.addEventListener("change",async e=>{
+ if(e.target && e.target.id==="sf-payment-receipt" && e.target.files && e.target.files[0]){
+   const file=e.target.files[0];
+   if(!/^image\/(jpeg|png|webp)$/.test(file.type)||file.size>5*1024*1024){sfReceiptData=null;toast("JPG, PNG yoki WEBP rasm tanlang (5 MB gacha)");e.target.value="";return;}
+   try{sfReceiptData=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file)});const help=$("#sf-receipt-help");if(help)help.textContent="Chek biriktirildi: "+file.name;}catch(err){sfReceiptData=null;toast("Rasmni o‘qib bo‘lmadi")}
+   return;
+ }
  onEdit(e);const p=e.target.dataset.p;
  if(p!==undefined&&e.target.files[0]){try{S.items[p].img=await shrink(e.target.files[0]);render()}catch(x){toast("Rasm ochilmadi")}}});
 
@@ -912,7 +966,7 @@ function checkout(){
  const ks=Object.keys(cart),n=ks.reduce((a,k)=>a+cart[k],0);
  let h='<div class="pad" style="padding-top:calc(16px + env(safe-area-inset-top,0px))"><div class="sf-check-head"><button class="ghost" data-a="home">← Davom etish</button><h2>Savat</h2><span>'+n+' ta mahsulot</span></div>';
  if(!ks.length)return h+'<p class="empty" style="padding:30px 0">Savatchangiz hozircha bo‘sh</p>'+dock(0);
- ks.forEach(i=>{const x=S.items[i];h+='<div class="ci sf-cart-item"><div class="cim">'+IMG(x)+'</div><div class="cin"><b>'+esc(x.name)+'</b><span class="mu">'+fmt(x.price)+'</span><button class="sf-remove" data-a="remove" data-i="'+i+'">O‘chirish</button><button class="sf-fav" data-a="h" data-i="'+i+'">♡ Sevimli</button></div><div class="qty"><button data-a="m" data-i="'+i+'">−</button><b>'+cart[i]+'</b><button data-a="p" data-i="'+i+'">+</button></div></div>'});
+ ks.forEach(i=>{const x=S.items[i];h+='<div class="ci sf-cart-item"><div class="cim">'+IMG(x,Number(i))+'</div><div class="cin"><b>'+esc(x.name)+'</b><span class="mu">'+fmt(x.price)+'</span><button class="sf-remove" data-a="remove" data-i="'+i+'">O‘chirish</button><button class="sf-fav" data-a="h" data-i="'+i+'">♡ Sevimli</button></div><div class="qty"><button data-a="m" data-i="'+i+'">−</button><b>'+cart[i]+'</b><button data-a="p" data-i="'+i+'">+</button></div></div>'});
  h+='<section class="sf-card"><h3>Promokod</h3><div class="sf-promo"><input id="sf-promo" placeholder="Promokod kiriting" value="'+esc(sfPromo)+'"><button class="ghost" data-a="applypromo">Tekshirish</button></div><p id="sf-promo-result" class="sf-muted">'+(sfPromo?'Kod kiritilgan, tekshirishni bosing.':'Promokod bo‘lsa kiriting.')+'</p></section>';
  h+='<section class="sf-card"><h3>Buyurtma ma’lumotlari</h3>'+
  '<label>Ism va familiya *</label><input data-f="n" placeholder="Ismingiz" value="'+esc(F.n||sfProfile.name||"")+'">'+
@@ -924,7 +978,7 @@ function checkout(){
  '<label>Yetkazib berish turi *</label><div class="sf-delivery-options">'+[['standard',sfDeliveryLabels.standard,sfDeliveryFees.standard],['express',sfDeliveryLabels.express,sfDeliveryFees.express],['bts',sfDeliveryLabels.bts,sfDeliveryFees.bts]].map(x=>'<label class="sf-delivery-option"><span><input type="radio" name="sf-delivery" data-f="delivery_method" value="'+x[0]+'" '+((F.delivery_method||"standard")===x[0]?'checked':'')+'> <b>'+x[1]+'</b></span><strong>'+fmt(x[2])+'</strong></label>').join("")+'</div><p class="sf-muted">Yetkazib berish faqat Toshkent shahri bo‘yicha.</p>'+
  '<label>Buyurtmaga izoh / tabrik matni</label><textarea data-f="note" rows="3" placeholder="Gulga qo‘shiladigan tabrik yoki izoh">'+esc(F.note||"")+'</textarea>'+
  '<label>To‘lov usuli</label><select data-f="pay"><option value="cash" '+((F.pay||"cash")==="cash"?'selected':'')+'>Yetkazilganda naqd</option><option value="card_transfer" '+(F.pay==="card_transfer"?'selected':'')+'>Karta orqali o‘tkazma (operator bilan)</option></select>'+
- '<p class="sf-muted">Karta orqali to‘lov tanlansa, karta rekvizitlarini operator tasdiqlaydi. Ilovada to‘lov amalga oshirilgani avtomatik tasdiqlanmaydi.</p></section>';
+ (F.pay==="card_transfer" ? '<div class="sf-card-payment" style="margin-top:14px;padding:16px;border:1px solid var(--bd);border-radius:18px;background:var(--cd)"><div style="font-weight:700;margin-bottom:10px">Karta orqali to‘lov</div><div class="sf-muted" style="font-size:13px">Karta egasi</div><div style="font-weight:650;margin-bottom:9px">Murodjonov Sardor</div><div class="sf-muted" style="font-size:13px">Karta raqami</div><div style="font-size:20px;font-weight:750;letter-spacing:1px;margin:4px 0 12px">9860 0201 1013 4457</div><button type="button" class="ghost" data-a="copycard">Karta raqamini nusxalash</button><label style="display:block;margin-top:14px">To‘lov chekini biriktiring *</label><input id="sf-payment-receipt" type="file" accept="image/jpeg,image/png,image/webp" style="width:100%;padding:12px;border:1px dashed var(--bd);border-radius:12px;background:var(--bg)"><p class="sf-muted" id="sf-receipt-help" style="font-size:12px;margin-top:7px">JPG, PNG yoki WEBP. Maksimal 5 MB.</p></div>' : '')+'</section>';
  const fee=(sfDeliveryFees[F.delivery_method||"standard"]||sfDeliveryFees.standard);
  h+='<section class="sf-card sf-total"><div class="sf-subtotal-line"><span>Mahsulotlar</span><b>'+fmt(total())+'</b></div><div class="sf-subtotal-line"><span>Yetkazib berish ('+({standard:"Standard",express:"Tezkor",bts:"BTS pochta"}[F.delivery_method||"standard"])+')</span><b>'+fmt(fee)+'</b></div><div class="grand"><span>Jami</span><b>'+fmt(total()+fee)+'</b></div><button class="pri big" data-a="send">Buyurtmani yuborish →</button></section></div>'+dock(n);
  return h;
@@ -938,6 +992,7 @@ function render(){
 document.addEventListener("click", async e=>{
  const b=e.target.closest("[data-a]"); if(!b)return;
  const a=b.dataset.a;
+ if(a==="copycard"){try{await navigator.clipboard.writeText("9860020110134457");toast("Karta raqami nusxalandi")}catch(e){toast("Nusxalash imkoni bo‘lmadi")}return;}
  if(a==="profile"){view="profile";sel=-1;render();}
  else if(a==="favorites"){view="favorites";render();}
  else if(a==="myorders"){view="myorders";render();}
