@@ -43,6 +43,9 @@ class Item(BaseModel):
     name:str=Field(min_length=1,max_length=160)
     qty:int=Field(ge=1,le=30)
     price:int=Field(ge=0,le=100000000)
+class ReceiptUpload(BaseModel):
+    image_data:str=Field(min_length=50,max_length=8_000_000)
+
 class Order(BaseModel):
     customer:Customer
     delivery_method:str=Field(default='standard',max_length=20)
@@ -69,6 +72,9 @@ def init_db():
             'note':"ALTER TABLE orders ADD COLUMN note TEXT DEFAULT ''",
             'latitude':"ALTER TABLE orders ADD COLUMN latitude REAL",
             'longitude':"ALTER TABLE orders ADD COLUMN longitude REAL",
+            'payment_status':"ALTER TABLE orders ADD COLUMN payment_status TEXT DEFAULT 'pending'",
+            'receipt_file_id':"ALTER TABLE orders ADD COLUMN receipt_file_id TEXT DEFAULT ''",
+            'receipt_submitted_at':"ALTER TABLE orders ADD COLUMN receipt_submitted_at TEXT DEFAULT ''",
         }
         for col,sql in migrations.items():
             if col not in existing:c.execute(sql)
@@ -625,6 +631,60 @@ async def create_order(order:Order, x_telegram_init_data:str=Header(default=''))
         raise HTTPException(502, 'Buyurtma bazaga saqlandi, lekin admin guruhiga xabar yuborilmadi. Operator bilan bog‘laning.') from exc
     # Cart is intentionally retained until the order is marked delivered.
     return {'ok':True,'order_id':oid,'message':'Buyurtma qabul qilindi','delivery_fee':fee,'total':expected_total}
+
+
+@app.post('/api/orders/{order_id}/receipt')
+async def upload_payment_receipt(order_id:int, payload:ReceiptUpload, x_telegram_init_data:str=Header(default='')):
+    user=verify_init_data(x_telegram_init_data)
+    if not user:
+        raise HTTPException(401,'Telegram foydalanuvchisi tasdiqlanmadi.')
+    raw=payload.image_data
+    match=re.fullmatch(r'data:image/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)',raw)
+    if not match:
+        raise HTTPException(400,'Faqat JPG, PNG yoki WEBP chek rasmi yuborish mumkin.')
+    mime='image/'+match.group(1)
+    try:
+        image_bytes=base64.b64decode(match.group(2),validate=True)
+    except Exception:
+        raise HTTPException(400,'Rasm ma’lumotlari noto‘g‘ri.')
+    if not image_bytes or len(image_bytes)>5*1024*1024:
+        raise HTTPException(413,'Chek rasmi 5 MB dan oshmasligi kerak.')
+    with sqlite3.connect(DB) as c:
+        c.row_factory=sqlite3.Row
+        order=c.execute("SELECT id,telegram_user_id,payment_method,customer_name,total FROM orders WHERE id=?",(order_id,)).fetchone()
+    if not order:
+        raise HTTPException(404,'Buyurtma topilmadi.')
+    if str(order['telegram_user_id'])!=str(user.get('id','')):
+        raise HTTPException(403,'Bu buyurtma sizga tegishli emas.')
+    if order['payment_method']!='card_transfer':
+        raise HTTPException(400,'Bu buyurtma karta orqali to‘lovga belgilanmagan.')
+    if not BOT_TOKEN or not ADMIN_CHAT_ID:
+        raise HTTPException(503,'Admin Telegram guruhi sozlanmagan. Operator bilan bog‘laning.')
+    caption=(f"🧾 SORA FLOWERS — TO‘LOV CHEKI\\n"
+             f"Buyurtma №{order_id}\\n"
+             f"Mijoz: {order['customer_name']}\\n"
+             f"Summa: {int(order['total']):,} so‘m\\n"
+             f"Telegram ID: {user.get('id','')}\\n"
+             f"Holat: Operator tasdig‘ini kutmoqda")
+    ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[mime]
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            response=await client.post(
+                f'https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto',
+                data={'chat_id':ADMIN_CHAT_ID,'caption':caption},
+                files={'photo':(f'sora-receipt-{order_id}.{ext}',image_bytes,mime)}
+            )
+            response.raise_for_status()
+            result=response.json()
+            if not result.get('ok'):
+                raise RuntimeError(result.get('description','Telegram chekni qabul qilmadi'))
+            photos=(result.get('result',{}).get('photo') or [])
+            file_id=photos[-1].get('file_id','') if photos else ''
+    except Exception as exc:
+        raise HTTPException(502,'Chek Telegram guruhiga yuborilmadi. Buyurtma saqlangan; operator bilan bog‘laning.') from exc
+    with sqlite3.connect(DB) as c:
+        c.execute("UPDATE orders SET payment_status='receipt_submitted',receipt_file_id=?,receipt_submitted_at=CURRENT_TIMESTAMP WHERE id=?",(file_id,order_id))
+    return {'ok':True,'order_id':order_id,'payment_status':'receipt_submitted','message':'Chek operatorga yuborildi; tasdiq kutilmoqda.'}
 
 @app.get('/api/my-orders')
 def my_orders(x_telegram_init_data:str=Header(default='')):
