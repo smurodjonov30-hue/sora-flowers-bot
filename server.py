@@ -24,7 +24,7 @@ app=FastAPI(title='Sora Flowers Mini App')
 # Telegram initData (or the admin API key) independently of CORS.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=['*'],
+    allow_origins=[x.strip() for x in os.getenv('CORS_ALLOW_ORIGINS','https://sora-flowers.netlify.app,https://sora-flower.netlify.app').split(',') if x.strip()],
     allow_credentials=False,
     allow_methods=['*'],
     allow_headers=['*'],
@@ -131,7 +131,7 @@ def init_db():
             c.execute('INSERT OR IGNORE INTO categories(name) VALUES(?)',(item['category'],))
             exists=c.execute('SELECT id FROM products WHERE id=? OR name=?',(item['id'],item['name'])).fetchone()
             if exists:
-                c.execute('''UPDATE products SET name=?,source_name=?,price=?,img=?,category=?,description=?,stock=1,stock_managed=1,image_custom=1,wt=?,tp=?,lt=?,df=?,tx=?,light_text=?,tox_text=?,active=1 WHERE id=?''',
+                c.execute('''UPDATE products SET name=?,source_name=?,price=?,img=?,category=?,description=?,stock_managed=1,image_custom=1,wt=?,tp=?,lt=?,df=?,tx=?,light_text=?,tox_text=? WHERE id=?''',
                     (item['name'],item['name'],item['price'],item['img'].replace('/static/','/'),item['category'],item['description'],item['wt'],item['tp'],item['lt'],item['df'],item['tx'],item['light_text'],item['tox_text'],exists[0]))
             else:
                 c.execute('''INSERT INTO products(id,name,source_name,price,img,category,description,stock,stock_managed,image_custom,wt,tp,lt,df,tx,light_text,tox_text,active)
@@ -686,8 +686,21 @@ class AdminLogin(BaseModel):
     username:str=Field(min_length=1,max_length=80)
     password:str=Field(min_length=1,max_length=200)
 
+# Basic per-process admin login throttling. For multi-instance deployments,
+# use a shared Redis limiter at the edge/infrastructure layer.
+_ADMIN_LOGIN_ATTEMPTS={}
+_ADMIN_LOGIN_WINDOW=900
+_ADMIN_LOGIN_MAX=5
+
 @app.post('/api/admin/login')
 def admin_login(payload:AdminLogin):
+    now=time.time()
+    client_key=(payload.username.strip().lower()[:80] or 'unknown')
+    attempts=[t for t in _ADMIN_LOGIN_ATTEMPTS.get(client_key,[]) if now-t<_ADMIN_LOGIN_WINDOW]
+    if len(attempts)>=_ADMIN_LOGIN_MAX:
+        _ADMIN_LOGIN_ATTEMPTS[client_key]=attempts
+        raise HTTPException(429,'Juda ko‘p noto‘g‘ri urinish. 15 daqiqadan keyin qayta urinib ko‘ring.')
+    _ADMIN_LOGIN_ATTEMPTS[client_key]=attempts
     env_user=os.getenv('ADMIN_USERNAME','owner')
     env_pass=os.getenv('ADMIN_PASSWORD') or os.getenv('ADMIN_API_KEY','')
     role=None
@@ -702,7 +715,10 @@ def admin_login(payload:AdminLogin):
                 check=hashlib.pbkdf2_hmac('sha256',payload.password.encode(),salt.encode(),240000).hex()
                 if hmac.compare_digest(check,digest): role=row[1]
             except Exception: pass
-    if not role: raise HTTPException(401,'Login yoki parol noto‘g‘ri.')
+    if not role:
+        _ADMIN_LOGIN_ATTEMPTS[client_key]=attempts+[now]
+        raise HTTPException(401,'Login yoki parol noto‘g‘ri.')
+    _ADMIN_LOGIN_ATTEMPTS.pop(client_key,None)
     token=_admin_token({'username':payload.username,'role':role,'exp':int(time.time())+12*3600})
     return {'ok':True,'token':token,'role':role,'username':payload.username,'expires_in':43200}
 def _rowdict(row):
