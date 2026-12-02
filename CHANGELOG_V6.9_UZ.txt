@@ -1,0 +1,16 @@
+SORA FLOWERS v6.9 — 2026-12-02
+
+YANGI:
+- Mijozlar interfeysi uchun yagona krem / dusty rose / sage rang tizimi mustahkamlandi.
+- Mahsulot savatchaga qo‘shilganda yengil parashutli uchish animatsiyasi va savatcha ikonkasining feedback animatsiyasi qo‘shildi.
+- Animatsiyalar prefers-reduced-motion sozlamasini hurmat qiladi.
+- Katalogdagi 30 ta mahsulot rasmi HTML ichidagi Base64 ma’lumotdan alohida WebP fayllarga chiqarildi; HTML hajmi kamaydi va rasmlar lazy loading bilan yuklanadi.
+- Admin login uchun 15 daqiqalik oynada 5 ta muvaffaqiyatsiz urinishdan keyin vaqtinchalik bloklash qo‘shildi.
+- CORS ruxsat etilgan domenlari CORS_ALLOW_ORIGINS muhit o‘zgaruvchisi orqali boshqariladi.
+- Server qayta ishga tushganda katalog seed jarayoni mavjud mahsulotlarning qo‘lda belgilangan ombor qoldig‘i va faol/arxiv holatini endi qayta 1 ga o‘rnatmaydi.
+- Root va static storefront HTML fayllari sinxronlashtirildi.
+
+E'TIBOR:
+- Admin login cheklovi hozircha bitta backend process xotirasida ishlaydi. Bir nechta Render instance ishlatilsa, Redis yoki reverse-proxy darajasidagi umumiy rate limiter kerak.
+- CORS_ALLOW_ORIGINS qiymatiga production frontend domen(lar)ini kiriting.
+- Real Telegram, Render, Payme/Click va mobil qurilma sinovlari deploydan keyin bajarilishi kerak.
