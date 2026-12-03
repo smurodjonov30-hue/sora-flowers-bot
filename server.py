@@ -1,7 +1,7 @@
-import os, json, hmac, hashlib, time, sqlite3, secrets, base64, mimetypes, re
+import os, json, hmac, hashlib, time, sqlite3, secrets, base64, mimetypes, re, threading, collections
 from urllib.parse import parse_qsl
 from pathlib import Path
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -17,6 +17,51 @@ WEBAPP_URL=os.getenv('WEBAPP_URL','')
 WEBHOOK_SECRET=os.getenv('WEBHOOK_SECRET','')
 DB=Path(os.getenv('DATABASE_PATH',str(BASE/'orders.sqlite3')))
 DB.parent.mkdir(parents=True,exist_ok=True)
+
+# ---- v7: xavfsiz va barqaror SQLite ulanishi (har safar yopiladi, WAL, timeout) ----
+class _Conn(sqlite3.Connection):
+    def __exit__(self,*a):
+        try: return super().__exit__(*a)
+        finally: self.close()
+def _connect():
+    c=sqlite3.connect(DB,timeout=15,factory=_Conn)
+    try: c.execute('PRAGMA journal_mode=WAL')
+    except Exception: pass
+    c.execute('PRAGMA busy_timeout=15000')
+    return c
+
+# ---- v7: oddiy tezlik cheklovi (xotirada) ----
+_RL={}; _RL_LOCK=threading.Lock()
+def _rl_count(key,window):
+    now=time.time()
+    with _RL_LOCK:
+        q=_RL.get(key)
+        if not q: return 0
+        while q and now-q[0]>window: q.popleft()
+        return len(q)
+def _rl_add(key):
+    with _RL_LOCK:
+        if len(_RL)>5000:
+            for k in [k for k,v in _RL.items() if not v or time.time()-v[-1]>3600]: _RL.pop(k,None)
+        _RL.setdefault(key,collections.deque()).append(time.time())
+def _client_ip(request):
+    fwd=request.headers.get('x-forwarded-for','')
+    return (fwd.split(',')[0].strip() or (request.client.host if request.client else 'x'))
+
+# ---- v7: rasmlar bazaga emas, diskka saqlanadi ----
+UPLOAD_DIR=DB.parent/'uploads'; UPLOAD_DIR.mkdir(parents=True,exist_ok=True)
+_IMG_RE=re.compile(r'^data:image/(png|jpeg|jpg|webp|gif);base64,(.+)$',re.S)
+def _img_to_file(data_uri):
+    m=_IMG_RE.match(str(data_uri))
+    if not m: raise HTTPException(400,'Faqat PNG, JPEG, WEBP yoki GIF rasm yuklash mumkin.')
+    try: raw=base64.b64decode(m.group(2),validate=True)
+    except Exception: raise HTTPException(400,'Rasm buzilgan.')
+    if len(raw)>6*1024*1024: raise HTTPException(413,'Rasm hajmi juda katta.')
+    ext='jpg' if m.group(1) in ('jpeg','jpg') else m.group(1)
+    name=hashlib.sha256(raw).hexdigest()[:24]+'.'+ext
+    p=UPLOAD_DIR/name
+    if not p.exists(): p.write_bytes(raw)
+    return '/uploads/'+name
 app=FastAPI(title='Sora Flowers Mini App')
 # Telegram Mini App may be opened from the production Netlify domain,
 # a Netlify deploy-preview domain, or an updated custom frontend domain.
@@ -24,12 +69,32 @@ app=FastAPI(title='Sora Flowers Mini App')
 # Telegram initData (or the admin API key) independently of CORS.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[x.strip() for x in os.getenv('CORS_ALLOW_ORIGINS','https://sora-flowers.netlify.app,https://sora-flower.netlify.app').split(',') if x.strip()],
+    allow_origins=([o.strip() for o in os.getenv('CORS_ORIGINS','').split(',') if o.strip()] or ['*']),
     allow_credentials=False,
     allow_methods=['*'],
     allow_headers=['*'],
     max_age=600,
 )
+
+@app.middleware('http')
+async def _security_headers(request:Request,call_next):
+    resp=await call_next(request)
+    resp.headers.setdefault('X-Content-Type-Options','nosniff')
+    resp.headers.setdefault('Referrer-Policy','no-referrer')
+    p=request.url.path
+    if p.startswith('/admin'):
+        resp.headers['X-Frame-Options']='DENY'; resp.headers['Cache-Control']='no-store'
+    if p.startswith('/api/'): resp.headers.setdefault('Cache-Control','no-store')
+    return resp
+
+@app.on_event('startup')
+def _migrate_data_images():
+    try:
+        with _connect() as c:
+            for pid,img in c.execute("SELECT id,img FROM products WHERE img LIKE 'data:image/%'").fetchall():
+                try: c.execute('UPDATE products SET img=? WHERE id=?',(_img_to_file(img),pid))
+                except Exception as e: print('img migrate skip',pid,type(e).__name__)
+    except Exception as e: print('img migrate failed',type(e).__name__)
 
 class Customer(BaseModel):
     name:str=Field(min_length=2,max_length=100)
@@ -43,9 +108,6 @@ class Item(BaseModel):
     name:str=Field(min_length=1,max_length=160)
     qty:int=Field(ge=1,le=30)
     price:int=Field(ge=0,le=100000000)
-class ReceiptUpload(BaseModel):
-    image_data:str=Field(min_length=50,max_length=8_000_000)
-
 class Order(BaseModel):
     customer:Customer
     delivery_method:str=Field(default='standard',max_length=20)
@@ -57,7 +119,7 @@ DELIVERY_FEES={'standard':20000,'express':30000,'bts':43750}
 DELIVERY_LABELS={'standard':'Standard','express':'Tezkor','bts':'BTS pochta'}
 
 def init_db():
-    with sqlite3.connect(DB) as c:
+    with _connect() as c:
         c.execute("""CREATE TABLE IF NOT EXISTS orders(
             id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT DEFAULT CURRENT_TIMESTAMP,
             telegram_user_id TEXT, customer_name TEXT, phone TEXT, address TEXT,
@@ -72,9 +134,6 @@ def init_db():
             'note':"ALTER TABLE orders ADD COLUMN note TEXT DEFAULT ''",
             'latitude':"ALTER TABLE orders ADD COLUMN latitude REAL",
             'longitude':"ALTER TABLE orders ADD COLUMN longitude REAL",
-            'payment_status':"ALTER TABLE orders ADD COLUMN payment_status TEXT DEFAULT 'pending'",
-            'receipt_file_id':"ALTER TABLE orders ADD COLUMN receipt_file_id TEXT DEFAULT ''",
-            'receipt_submitted_at':"ALTER TABLE orders ADD COLUMN receipt_submitted_at TEXT DEFAULT ''",
         }
         for col,sql in migrations.items():
             if col not in existing:c.execute(sql)
@@ -137,7 +196,7 @@ def init_db():
             c.execute('INSERT OR IGNORE INTO categories(name) VALUES(?)',(item['category'],))
             exists=c.execute('SELECT id FROM products WHERE id=? OR name=?',(item['id'],item['name'])).fetchone()
             if exists:
-                c.execute('''UPDATE products SET name=?,source_name=?,price=?,img=?,category=?,description=?,stock_managed=1,image_custom=1,wt=?,tp=?,lt=?,df=?,tx=?,light_text=?,tox_text=? WHERE id=?''',
+                c.execute('''UPDATE products SET name=?,source_name=?,price=?,img=?,category=?,description=?,stock=1,stock_managed=1,image_custom=1,wt=?,tp=?,lt=?,df=?,tx=?,light_text=?,tox_text=?,active=1 WHERE id=?''',
                     (item['name'],item['name'],item['price'],item['img'].replace('/static/','/'),item['category'],item['description'],item['wt'],item['tp'],item['lt'],item['df'],item['tx'],item['light_text'],item['tox_text'],exists[0]))
             else:
                 c.execute('''INSERT INTO products(id,name,source_name,price,img,category,description,stock,stock_managed,image_custom,wt,tp,lt,df,tx,light_text,tox_text,active)
@@ -177,7 +236,7 @@ def product_key(name: str) -> str:
 def seed_products():
     try:
         data=load_catalog()
-        with sqlite3.connect(DB) as c:
+        with _connect() as c:
             for item in data.get('items',[]):
                 name=str(item.get('name','')).strip()
                 if not name: continue
@@ -342,7 +401,7 @@ async def telegram_webhook(update: dict, x_telegram_bot_api_secret_token: str = 
             await telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':'🌿 SORA FLOWERS — ADMIN PANEL','reply_markup':kb})
         elif data.startswith('adm:orders:'):
             mode=data.split(':')[-1]
-            with sqlite3.connect(DB) as c:
+            with _connect() as c:
                 c.row_factory=sqlite3.Row
                 rows=c.execute("SELECT id,customer_name,total,status FROM orders "+("WHERE status IN ('new','Yangi') " if mode=='new' else "")+"ORDER BY id DESC LIMIT 10").fetchall()
             lines=['📦 BUYURTMALAR']
@@ -351,7 +410,7 @@ async def telegram_webhook(update: dict, x_telegram_bot_api_secret_token: str = 
                 lines.append(f"№{r['id']} · {r['customer_name']} · {int(r['total']):,} soʻm · {r['status']}")
                 buttons.append([{'text':f"№{r['id']} — statusni o‘zgartirish",'callback_data':f"adm:order:{r['id']}"}])
             buttons.append([{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}])
-            await telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':'\\n'.join(lines)[:3900] if rows else 'Hozircha buyurtmalar yo‘q.','reply_markup':{'inline_keyboard':buttons}})
+            await telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':'\n'.join(lines)[:3900] if rows else 'Hozircha buyurtmalar yo‘q.','reply_markup':{'inline_keyboard':buttons}})
         elif data.startswith('adm:order:'):
             oid=int(data.split(':')[-1])
             statuses=[('accepted','Qabul qilindi'),('preparing','Tayyorlanmoqda'),('shipping','Yetkazishga berildi'),('delivered','Yetkazildi'),('cancelled','Bekor qilindi')]
@@ -363,45 +422,45 @@ async def telegram_webhook(update: dict, x_telegram_bot_api_secret_token: str = 
             _set_order_status(int(oid),labels.get(status,status))
             await telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':f'✅ Buyurtma №{oid} statusi: {labels.get(status,status)}','reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}})
         elif data=='adm:stats':
-            with sqlite3.connect(DB) as c:
+            with _connect() as c:
                 count,total=c.execute('SELECT COUNT(*),COALESCE(SUM(total),0) FROM orders').fetchone()
                 new=c.execute("SELECT COUNT(*) FROM orders WHERE status IN ('new','Yangi')").fetchone()[0]
                 products=c.execute('SELECT COUNT(*) FROM products WHERE active=1').fetchone()[0]
-            await telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':f'📊 STATISTIKA\\nBuyurtmalar: {count}\\nYangi buyurtmalar: {new}\\nBuyurtmalar summasi: {total:,} soʻm\\nFaol mahsulotlar: {products}','reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}})
+            await telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':f'📊 STATISTIKA\nBuyurtmalar: {count}\nYangi buyurtmalar: {new}\nBuyurtmalar summasi: {total:,} soʻm\nFaol mahsulotlar: {products}','reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}})
         elif data=='adm:products':
-            with sqlite3.connect(DB) as c:
+            with _connect() as c:
                 rows=c.execute('SELECT id,name,price,stock FROM products WHERE active=1 ORDER BY name LIMIT 15').fetchall()
-            text_out='🌸 MAHSULOTLAR\\n'+'\\n'.join(f"{r[1]} [{r[0]}] — {r[2]:,} soʻm · qoldiq {r[3]}" for r in rows)
+            text_out='🌸 MAHSULOTLAR\n'+'\n'.join(f"{r[1]} [{r[0]}] — {r[2]:,} soʻm · qoldiq {r[3]}" for r in rows)
             await telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':text_out[:3900],'reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}})
         elif data=='adm:stock':
-            with sqlite3.connect(DB) as c:
+            with _connect() as c:
                 rows=c.execute('SELECT name,stock,low_stock_threshold FROM products WHERE active=1 AND stock_managed=1 AND stock<=low_stock_threshold ORDER BY stock LIMIT 15').fetchall()
-            text_out='⚠️ KAM QOLGAN MAHSULOTLAR\\n'+'\\n'.join(f'{r[0]} — {r[1]} dona (chegara {r[2]})' for r in rows)
+            text_out='⚠️ KAM QOLGAN MAHSULOTLAR\n'+'\n'.join(f'{r[0]} — {r[1]} dona (chegara {r[2]})' for r in rows)
             await telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':text_out[:3900] if rows else 'Kam qolgan mahsulotlar yo‘q.','reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}})
         elif data=='adm:unavailable':
-            with sqlite3.connect(DB) as c:
+            with _connect() as c:
                 rows=c.execute('SELECT name,stock FROM products WHERE active=1 AND (out_of_stock=1 OR (stock_managed=1 AND stock=0)) ORDER BY name LIMIT 15').fetchall()
-            text_out='🚫 SOTUVDA YO‘Q MAHSULOTLAR\\n'+'\\n'.join(f'{r[0]} — qoldiq {r[1]}' for r in rows)
+            text_out='🚫 SOTUVDA YO‘Q MAHSULOTLAR\n'+'\n'.join(f'{r[0]} — qoldiq {r[1]}' for r in rows)
             await telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':text_out[:3900] if rows else 'Tugagan mahsulotlar yo‘q.','reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}})
         elif data=='adm:customers':
-            with sqlite3.connect(DB) as c:
+            with _connect() as c:
                 rows=c.execute('SELECT telegram_user_id,profile_json FROM customers ORDER BY updated_at DESC LIMIT 10').fetchall()
             lines=['👥 OXIRGI MIJOZLAR']
             for uid,raw in rows:
                 try: pr=json.loads(raw or '{}')
                 except Exception: pr={}
                 lines.append(f"{pr.get('name','Nomsiz')} · {pr.get('phone','')} · ID {uid}")
-            await telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':'\\n'.join(lines)[:3900] if rows else 'Mijozlar ma’lumoti topilmadi.','reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}})
+            await telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':'\n'.join(lines)[:3900] if rows else 'Mijozlar ma’lumoti topilmadi.','reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}})
         elif data=='adm:gifts':
-            with sqlite3.connect(DB) as c:
+            with _connect() as c:
                 rows=c.execute('SELECT code,value,balance,status FROM gift_cards ORDER BY id DESC LIMIT 10').fetchall()
             lines=['🎁 GIFT CARDS']+[f'{r[0]} · {r[1]:,} soʻm · balans {r[2]:,} · {r[3]}' for r in rows]
-            await telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':'\\n'.join(lines)[:3900] if rows else 'Gift Card mavjud emas. Yaratish Web Admin orqali amalga oshiriladi.','reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}})
+            await telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':'\n'.join(lines)[:3900] if rows else 'Gift Card mavjud emas. Yaratish Web Admin orqali amalga oshiriladi.','reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}})
         elif data=='adm:categories':
-            with sqlite3.connect(DB) as c:
+            with _connect() as c:
                 rows=c.execute('SELECT name FROM categories WHERE active=1 ORDER BY sort_order,name').fetchall()
             lines=['🏷 KATEGORIYALAR']+[r[0] for r in rows]
-            await telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':'\\n'.join(lines)[:3900],'reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}})
+            await telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':'\n'.join(lines)[:3900],'reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}})
         return {'ok':True}
     if not message:
         return {'ok':True}
@@ -419,8 +478,8 @@ async def telegram_webhook(update: dict, x_telegram_bot_api_secret_token: str = 
                 resp=await client.get(f"https://api.telegram.org/file/bot{BOT_TOKEN}/{file_info['file_path']}")
                 resp.raise_for_status()
             mime=mimetypes.guess_type(file_info['file_path'])[0] or 'image/jpeg'
-            image_data='data:'+mime+';base64,'+base64.b64encode(resp.content).decode()
-            with sqlite3.connect(DB) as c:
+            image_data=_img_to_file('data:'+mime+';base64,'+base64.b64encode(resp.content).decode())
+            with _connect() as c:
                 cur=c.execute('UPDATE products SET img=?,image_custom=1,updated_at=CURRENT_TIMESTAMP WHERE id=?',(image_data,product_id))
                 if cur.rowcount==0: raise ValueError('Mahsulot ID topilmadi.')
             await telegram_call('sendMessage',{'chat_id':chat_id,'text':'✅ Mahsulot rasmi yangilandi.'})
@@ -445,14 +504,14 @@ async def telegram_webhook(update: dict, x_telegram_bot_api_secret_token: str = 
         parts=text_in.split()
         if len(parts)==3:
             try:
-                with sqlite3.connect(DB) as c: c.execute('UPDATE products SET price=?,updated_at=CURRENT_TIMESTAMP WHERE id=?',(max(0,int(parts[2])),parts[1]))
+                with _connect() as c: c.execute('UPDATE products SET price=?,updated_at=CURRENT_TIMESTAMP WHERE id=?',(max(0,int(parts[2])),parts[1]))
                 await telegram_call('sendMessage',{'chat_id':chat_id,'text':'✅ Mahsulot narxi yangilandi.'})
             except Exception: await telegram_call('sendMessage',{'chat_id':chat_id,'text':'Format: /setprice PRODUCT_ID PRICE'})
     elif is_admin and text_in.startswith('/stock '):
         parts=text_in.split()
         if len(parts)==3:
             try:
-                with sqlite3.connect(DB) as c:
+                with _connect() as c:
                     qty=max(0,int(parts[2]))
                     row=c.execute('SELECT stock FROM products WHERE id=?',(parts[1],)).fetchone()
                     if not row: raise ValueError('ID topilmadi')
@@ -466,21 +525,21 @@ async def telegram_webhook(update: dict, x_telegram_bot_api_secret_token: str = 
             name=name.strip(); price=int(price.strip()); category=category.strip(); stock=int(stock.strip())
             if not name or price<0 or stock<0: raise ValueError()
             pid=product_key(name)
-            with sqlite3.connect(DB) as c:
+            with _connect() as c:
                 c.execute('INSERT INTO products(id,name,source_name,price,category,stock,stock_managed) VALUES(?,?,?,?,?,?,1)',(pid,name,name,price,category,stock))
                 c.execute('INSERT OR IGNORE INTO categories(name) VALUES(?)',(category,))
-            await telegram_call('sendMessage',{'chat_id':chat_id,'text':f'✅ Mahsulot qo‘shildi. ID: {pid}\\nWeb Admin orqali rasm va tavsif qo‘shishingiz mumkin.'})
+            await telegram_call('sendMessage',{'chat_id':chat_id,'text':f'✅ Mahsulot qo‘shildi. ID: {pid}\nWeb Admin orqali rasm va tavsif qo‘shishingiz mumkin.'})
         except Exception:
             await telegram_call('sendMessage',{'chat_id':chat_id,'text':'Format: /addproduct Nomi | Narxi | Kategoriya | Qoldiq'})
     elif is_admin and text_in.startswith('/addcategory '):
         name=text_in[len('/addcategory '):].strip()
         if name:
-            with sqlite3.connect(DB) as c: c.execute('INSERT OR IGNORE INTO categories(name) VALUES(?)',(name[:80],))
+            with _connect() as c: c.execute('INSERT OR IGNORE INTO categories(name) VALUES(?)',(name[:80],))
             await telegram_call('sendMessage',{'chat_id':chat_id,'text':'✅ Kategoriya qo‘shildi.'})
     elif is_admin and text_in.startswith('/setname '):
         try:
             pid,name=text_in[len('/setname '):].split('|',1); name=name.strip()
-            with sqlite3.connect(DB) as c:
+            with _connect() as c:
                 old=c.execute('SELECT name FROM products WHERE id=?',(pid.strip(),)).fetchone()
                 if not old: raise ValueError('ID topilmadi')
                 c.execute('UPDATE products SET name=?,updated_at=CURRENT_TIMESTAMP WHERE id=?',(name[:160],pid.strip()))
@@ -497,7 +556,7 @@ async def telegram_webhook(update: dict, x_telegram_bot_api_secret_token: str = 
     elif is_admin and text_in.startswith('/setcategory '):
         try:
             pid,category=text_in[len('/setcategory '):].split('|',1); category=category.strip()
-            with sqlite3.connect(DB) as c:
+            with _connect() as c:
                 c.execute('UPDATE products SET category=?,updated_at=CURRENT_TIMESTAMP WHERE id=?',(category[:80],pid.strip()))
                 c.execute('INSERT OR IGNORE INTO categories(name) VALUES(?)',(category[:80],))
             await telegram_call('sendMessage',{'chat_id':chat_id,'text':'✅ Kategoriya yangilandi.'})
@@ -505,7 +564,7 @@ async def telegram_webhook(update: dict, x_telegram_bot_api_secret_token: str = 
     elif is_admin and text_in.startswith('/setdesc '):
         try:
             pid,desc=text_in[len('/setdesc '):].split('|',1)
-            with sqlite3.connect(DB) as c: c.execute('UPDATE products SET description=?,updated_at=CURRENT_TIMESTAMP WHERE id=?',(desc.strip()[:2000],pid.strip()))
+            with _connect() as c: c.execute('UPDATE products SET description=?,updated_at=CURRENT_TIMESTAMP WHERE id=?',(desc.strip()[:2000],pid.strip()))
             await telegram_call('sendMessage',{'chat_id':chat_id,'text':'✅ Mahsulot tavsifi yangilandi.'})
         except Exception: await telegram_call('sendMessage',{'chat_id':chat_id,'text':'Format: /setdesc PRODUCT_ID | Tavsif'})
     elif text_in.startswith('/start'):
@@ -531,7 +590,7 @@ def authenticated_uid(raw: str):
     return str(user.get('id'))
 
 def read_customer_state(uid: str):
-    with sqlite3.connect(DB) as c:
+    with _connect() as c:
         c.row_factory=sqlite3.Row
         p=c.execute('SELECT profile_json FROM customers WHERE telegram_user_id=?',(uid,)).fetchone()
         st=c.execute('SELECT cart_json,favorites_json FROM customer_state WHERE telegram_user_id=?',(uid,)).fetchone()
@@ -548,7 +607,7 @@ def get_state(x_telegram_init_data:str=Header(default='')):
 def put_state(payload:StatePayload, x_telegram_init_data:str=Header(default='')):
     uid=authenticated_uid(x_telegram_init_data)
     # Validate cart quantities and catalog product names on the server.
-    with sqlite3.connect(DB) as c:
+    with _connect() as c:
         names={str(row[0]) for row in c.execute('SELECT name FROM products WHERE active=1').fetchall()}
     clean_cart={}
     for name,qty in payload.cart.items():
@@ -563,7 +622,7 @@ def put_state(payload:StatePayload, x_telegram_init_data:str=Header(default=''))
         'latitude':a.get('latitude') if isinstance(a.get('latitude'),(int,float)) else None,
         'longitude':a.get('longitude') if isinstance(a.get('longitude'),(int,float)) else None}
         for a in profile_raw.get('addresses',[])[:50] if isinstance(a,dict) and str(a.get('address','')).strip()]
-    with sqlite3.connect(DB) as c:
+    with _connect() as c:
         if any(profile.values()):
             c.execute('INSERT INTO customers(telegram_user_id,profile_json,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(telegram_user_id) DO UPDATE SET profile_json=excluded.profile_json,updated_at=CURRENT_TIMESTAMP',(uid,json.dumps(profile,ensure_ascii=False)))
         c.execute('INSERT INTO customer_state(telegram_user_id,cart_json,favorites_json,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(telegram_user_id) DO UPDATE SET cart_json=excluded.cart_json,favorites_json=excluded.favorites_json,updated_at=CURRENT_TIMESTAMP',(uid,json.dumps(clean_cart,ensure_ascii=False),json.dumps(clean_fav,ensure_ascii=False)))
@@ -577,7 +636,7 @@ def put_profile(payload:ProfilePayload, x_telegram_init_data:str=Header(default=
         'latitude':a.get('latitude') if isinstance(a.get('latitude'),(int,float)) else None,
         'longitude':a.get('longitude') if isinstance(a.get('longitude'),(int,float)) else None}
         for a in profile.get('addresses',[])[:50] if isinstance(a,dict) and str(a.get('address','')).strip()]
-    with sqlite3.connect(DB) as c:
+    with _connect() as c:
         c.execute('INSERT INTO customers(telegram_user_id,profile_json,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(telegram_user_id) DO UPDATE SET profile_json=excluded.profile_json,updated_at=CURRENT_TIMESTAMP',(uid,json.dumps(profile,ensure_ascii=False)))
     return {'ok':True,'profile':profile}
 
@@ -585,25 +644,33 @@ def put_profile(payload:ProfilePayload, x_telegram_init_data:str=Header(default=
 async def create_order(order:Order, x_telegram_init_data:str=Header(default='')):
     user=verify_init_data(x_telegram_init_data)
     if not user: raise HTTPException(401,'Telegram foydalanuvchisi tasdiqlanmadi. Mini App ichidan qayta kiring.')
+    if _rl_count('order:'+str(user.get('id','')),600)>=5: raise HTTPException(429,'Juda ko‘p buyurtma yuborildi. Birozdan keyin urinib ko‘ring.')
     if order.delivery_method not in DELIVERY_FEES:
         raise HTTPException(400,'Yetkazib berish turini tanlang.')
     if order.payment_method not in ('cash','card_transfer'):
         raise HTTPException(400,'To‘lov usuli noto‘g‘ri.')
     shop_cfg=_get_shop_settings()
     fee=int(shop_cfg.get('delivery_fees',DELIVERY_FEES).get(order.delivery_method,DELIVERY_FEES[order.delivery_method]))
-    with sqlite3.connect(DB) as c:
-        by_name={r[0]:int(r[1] or 0) for r in c.execute('SELECT name,price FROM products WHERE active=1').fetchall()}
+    with _connect() as c:
+        rows_p=c.execute('SELECT name,price,out_of_stock,stock_managed,stock FROM products WHERE active=1').fetchall()
+        by_name={r[0]:int(r[1] or 0) for r in rows_p}
+        stock_by={r[0]:(bool(r[2]),bool(r[3]),int(r[4] or 0)) for r in rows_p}
     calc=0
     safe_items=[]
     for it in order.items:
         if it.name not in by_name: raise HTTPException(400,'Katalogda topilmagan mahsulot: '+it.name)
         price=by_name[it.name]
         if price<=0: raise HTTPException(400,'Mahsulot narxi hali belgilanmagan: '+it.name)
+        oo,managed,stk=stock_by[it.name]
+        if oo or (managed and stk<it.qty): raise HTTPException(409,'Mahsulot hozir mavjud emas yoki yetarli emas: '+it.name)
         calc+=price*it.qty
         safe_items.append({'name':it.name,'qty':it.qty,'price':price})
     expected_total=calc+fee
     if expected_total!=order.total: raise HTTPException(400,'Buyurtma summasi mos kelmadi. Sahifani yangilang.')
-    with sqlite3.connect(DB) as c:
+    with _connect() as c:
+        dup=c.execute("SELECT id FROM orders WHERE telegram_user_id=? AND total=? AND items_json=? AND created_at>=datetime('now','-90 seconds') ORDER BY id DESC LIMIT 1",(str(user.get('id','')),expected_total,json.dumps(safe_items,ensure_ascii=False))).fetchone()
+    if dup: return {'ok':True,'order_id':dup[0],'message':'Buyurtma qabul qilindi','delivery_fee':fee,'total':expected_total,'duplicate':True}
+    with _connect() as c:
         cur=c.execute('''INSERT INTO orders(
             telegram_user_id,customer_name,phone,address,delivery_time,payment_method,
             items_json,total,delivery_method,delivery_fee,note,latitude,longitude)
@@ -613,6 +680,7 @@ async def create_order(order:Order, x_telegram_init_data:str=Header(default=''))
              json.dumps(safe_items,ensure_ascii=False),expected_total,order.delivery_method,
              fee,order.customer.note,order.customer.latitude,order.customer.longitude))
         oid=cur.lastrowid
+    _rl_add('order:'+str(user.get('id','')))
     payment_label='Karta o‘tkazmasi (operator tasdiqlaydi)' if order.payment_method=='card_transfer' else 'Yetkazilganda naqd'
     coords=(f"\nXarita koordinatasi: {order.customer.latitude}, {order.customer.longitude}"
             f"\nGoogle Maps: https://www.google.com/maps?q={order.customer.latitude},{order.customer.longitude}"
@@ -632,66 +700,12 @@ async def create_order(order:Order, x_telegram_init_data:str=Header(default=''))
     # Cart is intentionally retained until the order is marked delivered.
     return {'ok':True,'order_id':oid,'message':'Buyurtma qabul qilindi','delivery_fee':fee,'total':expected_total}
 
-
-@app.post('/api/orders/{order_id}/receipt')
-async def upload_payment_receipt(order_id:int, payload:ReceiptUpload, x_telegram_init_data:str=Header(default='')):
-    user=verify_init_data(x_telegram_init_data)
-    if not user:
-        raise HTTPException(401,'Telegram foydalanuvchisi tasdiqlanmadi.')
-    raw=payload.image_data
-    match=re.fullmatch(r'data:image/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)',raw)
-    if not match:
-        raise HTTPException(400,'Faqat JPG, PNG yoki WEBP chek rasmi yuborish mumkin.')
-    mime='image/'+match.group(1)
-    try:
-        image_bytes=base64.b64decode(match.group(2),validate=True)
-    except Exception:
-        raise HTTPException(400,'Rasm ma’lumotlari noto‘g‘ri.')
-    if not image_bytes or len(image_bytes)>5*1024*1024:
-        raise HTTPException(413,'Chek rasmi 5 MB dan oshmasligi kerak.')
-    with sqlite3.connect(DB) as c:
-        c.row_factory=sqlite3.Row
-        order=c.execute("SELECT id,telegram_user_id,payment_method,customer_name,total FROM orders WHERE id=?",(order_id,)).fetchone()
-    if not order:
-        raise HTTPException(404,'Buyurtma topilmadi.')
-    if str(order['telegram_user_id'])!=str(user.get('id','')):
-        raise HTTPException(403,'Bu buyurtma sizga tegishli emas.')
-    if order['payment_method']!='card_transfer':
-        raise HTTPException(400,'Bu buyurtma karta orqali to‘lovga belgilanmagan.')
-    if not BOT_TOKEN or not ADMIN_CHAT_ID:
-        raise HTTPException(503,'Admin Telegram guruhi sozlanmagan. Operator bilan bog‘laning.')
-    caption=(f"🧾 SORA FLOWERS — TO‘LOV CHEKI\\n"
-             f"Buyurtma №{order_id}\\n"
-             f"Mijoz: {order['customer_name']}\\n"
-             f"Summa: {int(order['total']):,} so‘m\\n"
-             f"Telegram ID: {user.get('id','')}\\n"
-             f"Holat: Operator tasdig‘ini kutmoqda")
-    ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[mime]
-    try:
-        async with httpx.AsyncClient(timeout=30) as client:
-            response=await client.post(
-                f'https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto',
-                data={'chat_id':ADMIN_CHAT_ID,'caption':caption},
-                files={'photo':(f'sora-receipt-{order_id}.{ext}',image_bytes,mime)}
-            )
-            response.raise_for_status()
-            result=response.json()
-            if not result.get('ok'):
-                raise RuntimeError(result.get('description','Telegram chekni qabul qilmadi'))
-            photos=(result.get('result',{}).get('photo') or [])
-            file_id=photos[-1].get('file_id','') if photos else ''
-    except Exception as exc:
-        raise HTTPException(502,'Chek Telegram guruhiga yuborilmadi. Buyurtma saqlangan; operator bilan bog‘laning.') from exc
-    with sqlite3.connect(DB) as c:
-        c.execute("UPDATE orders SET payment_status='receipt_submitted',receipt_file_id=?,receipt_submitted_at=CURRENT_TIMESTAMP WHERE id=?",(file_id,order_id))
-    return {'ok':True,'order_id':order_id,'payment_status':'receipt_submitted','message':'Chek operatorga yuborildi; tasdiq kutilmoqda.'}
-
 @app.get('/api/my-orders')
 def my_orders(x_telegram_init_data:str=Header(default='')):
     user=verify_init_data(x_telegram_init_data)
     if not user: raise HTTPException(401,'Telegram foydalanuvchisi tasdiqlanmadi. Mini App ichidan qayta kiring.')
     uid=str(user.get('id',''))
-    with sqlite3.connect(DB) as c:
+    with _connect() as c:
         c.row_factory=sqlite3.Row
         rows=c.execute('SELECT id, created_at, items_json, total, status FROM orders WHERE telegram_user_id=? ORDER BY id DESC LIMIT 100',(uid,)).fetchall()
     return [{'id':r['id'],'created_at':r['created_at'],'items':json.loads(r['items_json'] or '[]'),'total':r['total'],'status':r['status']} for r in rows]
@@ -699,7 +713,7 @@ def my_orders(x_telegram_init_data:str=Header(default='')):
 @app.get('/api/admin/orders')
 def list_orders(x_admin_key:str=Header(default='')):
     _admin_guard(x_admin_key,'orders')
-    with sqlite3.connect(DB) as c:
+    with _connect() as c:
         c.row_factory=sqlite3.Row
         rows=c.execute('SELECT * FROM orders ORDER BY id DESC LIMIT 300').fetchall()
     return [dict(r) for r in rows]
@@ -732,7 +746,7 @@ def _decode_admin_token(token:str):
 
 def _admin_guard(x_admin_key:str, permission:str='dashboard'):
     expected=os.getenv('ADMIN_API_KEY','')
-    if expected and x_admin_key and hmac.compare_digest(expected,x_admin_key):
+    if expected and x_admin_key and hmac.compare_digest(expected.encode(),x_admin_key.encode()):
         return {'username':'owner','role':'owner'}
     admin=_decode_admin_token(x_admin_key) if x_admin_key else None
     if not admin: raise HTTPException(403,'Admin sessiyasi noto‘g‘ri yoki muddati tugagan.')
@@ -746,28 +760,17 @@ class AdminLogin(BaseModel):
     username:str=Field(min_length=1,max_length=80)
     password:str=Field(min_length=1,max_length=200)
 
-# Basic per-process admin login throttling. For multi-instance deployments,
-# use a shared Redis limiter at the edge/infrastructure layer.
-_ADMIN_LOGIN_ATTEMPTS={}
-_ADMIN_LOGIN_WINDOW=900
-_ADMIN_LOGIN_MAX=5
-
 @app.post('/api/admin/login')
-def admin_login(payload:AdminLogin):
-    now=time.time()
-    client_key=(payload.username.strip().lower()[:80] or 'unknown')
-    attempts=[t for t in _ADMIN_LOGIN_ATTEMPTS.get(client_key,[]) if now-t<_ADMIN_LOGIN_WINDOW]
-    if len(attempts)>=_ADMIN_LOGIN_MAX:
-        _ADMIN_LOGIN_ATTEMPTS[client_key]=attempts
-        raise HTTPException(429,'Juda ko‘p noto‘g‘ri urinish. 15 daqiqadan keyin qayta urinib ko‘ring.')
-    _ADMIN_LOGIN_ATTEMPTS[client_key]=attempts
+def admin_login(payload:AdminLogin, request:Request):
+    ip=_client_ip(request)
+    if _rl_count('login:'+ip,600)>=8: raise HTTPException(429,'Juda ko‘p urinish. 10 daqiqadan keyin qayta urinib ko‘ring.')
     env_user=os.getenv('ADMIN_USERNAME','owner')
     env_pass=os.getenv('ADMIN_PASSWORD') or os.getenv('ADMIN_API_KEY','')
     role=None
-    if env_pass and payload.username==env_user and hmac.compare_digest(env_pass,payload.password):
+    if env_pass and payload.username==env_user and hmac.compare_digest(env_pass.encode(),payload.password.encode()):
         role='owner'
     else:
-        with sqlite3.connect(DB) as c:
+        with _connect() as c:
             row=c.execute('SELECT password_hash,role,active FROM admin_users WHERE username=?',(payload.username,)).fetchone()
         if row and row[2]:
             try:
@@ -776,15 +779,14 @@ def admin_login(payload:AdminLogin):
                 if hmac.compare_digest(check,digest): role=row[1]
             except Exception: pass
     if not role:
-        _ADMIN_LOGIN_ATTEMPTS[client_key]=attempts+[now]
+        _rl_add('login:'+ip)
         raise HTTPException(401,'Login yoki parol noto‘g‘ri.')
-    _ADMIN_LOGIN_ATTEMPTS.pop(client_key,None)
     token=_admin_token({'username':payload.username,'role':role,'exp':int(time.time())+12*3600})
     return {'ok':True,'token':token,'role':role,'username':payload.username,'expires_in':43200}
 def _rowdict(row):
     return dict(row) if row else None
 def _products(include_img=False, active_only=False):
-    with sqlite3.connect(DB) as c:
+    with _connect() as c:
         c.row_factory=sqlite3.Row
         q='SELECT * FROM products'+(' WHERE active=1' if active_only else '')+' ORDER BY name'
         rows=c.execute(q).fetchall()
@@ -807,11 +809,11 @@ def _products(include_img=False, active_only=False):
 
 @app.get('/api/products')
 def public_products():
-    return {'items':_products(False,True)}
+    return {'items':[{k:v for k,v in d.items() if k not in ('stock','low_stock_threshold','stock_managed')} for d in _products(False,True)]}
 
 @app.get('/api/categories')
 def public_categories():
-    with sqlite3.connect(DB) as c:
+    with _connect() as c:
         rows=c.execute('SELECT name FROM categories WHERE active=1 ORDER BY sort_order,name').fetchall()
     return {'items':[r[0] for r in rows]}
 
@@ -825,7 +827,7 @@ def public_shop_settings():
 @app.get('/api/admin/dashboard')
 def admin_dashboard(x_admin_key:str=Header(default='')):
     _admin_guard(x_admin_key,'dashboard')
-    with sqlite3.connect(DB) as c:
+    with _connect() as c:
         total_orders=c.execute('SELECT COUNT(*) FROM orders').fetchone()[0]
         new_orders=c.execute("SELECT COUNT(*) FROM orders WHERE status IN ('new','Yangi')").fetchone()[0]
         revenue=c.execute("SELECT COALESCE(SUM(total),0) FROM orders WHERE status NOT IN ('Bekor qilindi','cancelled')").fetchone()[0]
@@ -851,9 +853,10 @@ def admin_create_product(payload:dict,x_admin_key:str=Header(default='')):
     img=str(payload.get('img',''))
     if len(img)>8_000_000: raise HTTPException(413,'Rasm hajmi juda katta.')
     if img and not img.startswith('data:image/'): raise HTTPException(400,'Faqat rasm fayli yuklash mumkin.')
+    if img: img=_img_to_file(img)
     pid=product_key(name)
     try:
-        with sqlite3.connect(DB) as c:
+        with _connect() as c:
             wt=str(payload.get('wt','')).strip()[:80]
             tp=str(payload.get('tp','')).strip()[:80]
             lt=int(payload.get('lt') or 0); df=int(payload.get('df') or 0); tx=int(bool(payload.get('tx',False)))
@@ -881,6 +884,7 @@ def admin_update_product(product_id:str,payload:dict,x_admin_key:str=Header(defa
     if 'img' in data and data['img'] and not str(data['img']).startswith('data:image/'): raise HTTPException(400,'Faqat rasm fayli yuklash mumkin.')
     if 'stock' in data and int(data['stock'])<0: raise HTTPException(400,'Qoldiq manfiy bo‘lishi mumkin emas.')
     if 'img' in data and len(str(data['img']))>8_000_000: raise HTTPException(413,'Rasm hajmi juda katta.')
+    if data.get('img'): data['img']=_img_to_file(str(data['img']))
     if 'category' in data:
         data['category']=str(data['category'])[:80]
     if 'wt' in data: data['wt']=str(data['wt'] or '').strip()[:80]
@@ -893,7 +897,7 @@ def admin_update_product(product_id:str,payload:dict,x_admin_key:str=Header(defa
     if 'tx' in data: data['tx']=int(bool(data['tx']))
     old_name=None
     if 'name' in data:
-        with sqlite3.connect(DB) as c:
+        with _connect() as c:
             row=c.execute('SELECT name FROM products WHERE id=?',(product_id,)).fetchone()
             old_name=row[0] if row else None
     if 'img' in data: data['image_custom']=1
@@ -904,7 +908,7 @@ def admin_update_product(product_id:str,payload:dict,x_admin_key:str=Header(defa
     vals=[int(data[k]) if k in ('price','stock','low_stock_threshold','active','out_of_stock','image_custom','stock_managed','lt','df','tx') else str(data[k]) for k in cols]
     sets=','.join(f'{k}=?' for k in cols)
     try:
-        with sqlite3.connect(DB) as c:
+        with _connect() as c:
             cur=c.execute(f'UPDATE products SET {sets},updated_at=CURRENT_TIMESTAMP WHERE id=?',(*vals,product_id))
             if cur.rowcount==0: raise HTTPException(404,'Mahsulot topilmadi.')
             if data.get('category'): c.execute('INSERT OR IGNORE INTO categories(name) VALUES(?)',(data['category'],))
@@ -926,7 +930,7 @@ def admin_update_product(product_id:str,payload:dict,x_admin_key:str=Header(defa
 @app.delete('/api/admin/products/{product_id}')
 def admin_delete_product(product_id:str,x_admin_key:str=Header(default='')):
     _admin_guard(x_admin_key,'products')
-    with sqlite3.connect(DB) as c:
+    with _connect() as c:
         cur=c.execute('UPDATE products SET active=0,updated_at=CURRENT_TIMESTAMP WHERE id=?',(product_id,))
         if cur.rowcount==0: raise HTTPException(404,'Mahsulot topilmadi.')
     return {'ok':True,'soft_deleted':True}
@@ -934,7 +938,7 @@ def admin_delete_product(product_id:str,x_admin_key:str=Header(default='')):
 @app.get('/api/admin/categories')
 def admin_categories(x_admin_key:str=Header(default='')):
     _admin_guard(x_admin_key,'categories')
-    with sqlite3.connect(DB) as c:
+    with _connect() as c:
         c.row_factory=sqlite3.Row
         return [dict(r) for r in c.execute('SELECT * FROM categories ORDER BY sort_order,name')]
 
@@ -944,7 +948,7 @@ def create_category(payload:dict,x_admin_key:str=Header(default='')):
     name=str(payload.get('name','')).strip()
     if not name or len(name)>80: raise HTTPException(400,'Kategoriya nomi noto‘g‘ri.')
     try:
-        with sqlite3.connect(DB) as c: cur=c.execute('INSERT INTO categories(name,sort_order) VALUES(?,?)',(name,int(payload.get('sort_order',0))))
+        with _connect() as c: cur=c.execute('INSERT INTO categories(name,sort_order) VALUES(?,?)',(name,int(payload.get('sort_order',0))))
     except sqlite3.IntegrityError: raise HTTPException(409,'Kategoriya mavjud.')
     return {'ok':True,'id':cur.lastrowid}
 
@@ -953,7 +957,7 @@ def update_category(category_id:int,payload:dict,x_admin_key:str=Header(default=
     _admin_guard(x_admin_key,'categories')
     name=str(payload.get('name','')).strip()
     active=int(bool(payload.get('active',True)))
-    with sqlite3.connect(DB) as c:
+    with _connect() as c:
         row=c.execute('SELECT name FROM categories WHERE id=?',(category_id,)).fetchone()
         if not row: raise HTTPException(404,'Kategoriya topilmadi.')
         if name and name!=row[0]:
@@ -965,7 +969,7 @@ def update_category(category_id:int,payload:dict,x_admin_key:str=Header(default=
 def _set_order_status(order_id:int,status:str):
     allowed={'Yangi','Qabul qilindi','Tayyorlanmoqda','Yetkazishga berildi','Yetkazildi','Bekor qilindi'}
     if status not in allowed: raise HTTPException(400,'Buyurtma statusi noto‘g‘ri.')
-    with sqlite3.connect(DB) as c:
+    with _connect() as c:
         c.row_factory=sqlite3.Row
         c.execute('BEGIN IMMEDIATE')
         order=c.execute('SELECT * FROM orders WHERE id=?',(order_id,)).fetchone()
@@ -1022,7 +1026,7 @@ def update_inventory(product_id:str,payload:dict,x_admin_key:str=Header(default=
     try: quantity=int(payload.get('stock'))
     except Exception: raise HTTPException(400,'Qoldiq son bo‘lishi kerak.')
     if quantity<0: raise HTTPException(400,'Qoldiq manfiy bo‘lishi mumkin emas.')
-    with sqlite3.connect(DB) as c:
+    with _connect() as c:
         row=c.execute('SELECT stock FROM products WHERE id=?',(product_id,)).fetchone()
         if not row: raise HTTPException(404,'Mahsulot topilmadi.')
         delta=quantity-int(row[0])
@@ -1033,7 +1037,7 @@ def update_inventory(product_id:str,payload:dict,x_admin_key:str=Header(default=
 @app.get('/api/admin/customers')
 def admin_customers(x_admin_key:str=Header(default='')):
     _admin_guard(x_admin_key,'customers')
-    with sqlite3.connect(DB) as c:
+    with _connect() as c:
         c.row_factory=sqlite3.Row
         rows=c.execute('SELECT c.telegram_user_id,c.profile_json,c.updated_at,COUNT(o.id) order_count FROM customers c LEFT JOIN orders o ON o.telegram_user_id=c.telegram_user_id GROUP BY c.telegram_user_id ORDER BY c.updated_at DESC LIMIT 500').fetchall()
     out=[]
@@ -1046,7 +1050,7 @@ def admin_customers(x_admin_key:str=Header(default='')):
 @app.get('/api/admin/reports')
 def admin_reports(x_admin_key:str=Header(default='')):
     _admin_guard(x_admin_key,'reports')
-    with sqlite3.connect(DB) as c:
+    with _connect() as c:
         c.row_factory=sqlite3.Row
         by_status=[dict(r) for r in c.execute('SELECT status,COUNT(*) count,COALESCE(SUM(total),0) total FROM orders GROUP BY status')]
         top=[]
@@ -1063,7 +1067,7 @@ def admin_reports(x_admin_key:str=Header(default='')):
 @app.get('/api/admin/gift-cards')
 def gift_cards(x_admin_key:str=Header(default='')):
     _admin_guard(x_admin_key,'gift_cards')
-    with sqlite3.connect(DB) as c:
+    with _connect() as c:
         c.row_factory=sqlite3.Row
         return [dict(r) for r in c.execute('SELECT * FROM gift_cards ORDER BY id DESC LIMIT 500')]
 
@@ -1074,7 +1078,7 @@ def create_gift_card(payload:dict,x_admin_key:str=Header(default='')):
     except Exception: raise HTTPException(400,'Gift Card qiymati noto‘g‘ri.')
     if value<=0 or value>100000000: raise HTTPException(400,'Gift Card qiymati noto‘g‘ri.')
     code='SORA-'+secrets.token_hex(4).upper()
-    with sqlite3.connect(DB) as c:
+    with _connect() as c:
         c.execute('INSERT INTO gift_cards(code,value,balance,expires_at) VALUES(?,?,?,?)',(code,value,value,str(payload.get('expires_at',''))[:30]))
     return {'ok':True,'code':code}
 
@@ -1083,7 +1087,7 @@ def update_gift_card(card_id:int,payload:dict,x_admin_key:str=Header(default='')
     _admin_guard(x_admin_key,'gift_cards')
     status=str(payload.get('status','active'))
     if status not in ('active','inactive','redeemed','expired'): raise HTTPException(400,'Gift Card statusi noto‘g‘ri.')
-    with sqlite3.connect(DB) as c:
+    with _connect() as c:
         cur=c.execute('UPDATE gift_cards SET status=? WHERE id=?',(status,card_id))
         if cur.rowcount==0: raise HTTPException(404,'Gift Card topilmadi.')
     return {'ok':True}
@@ -1091,7 +1095,7 @@ def update_gift_card(card_id:int,payload:dict,x_admin_key:str=Header(default='')
 @app.get('/api/admin/users')
 def admin_users(x_admin_key:str=Header(default='')):
     _admin_guard(x_admin_key,'admins')
-    with sqlite3.connect(DB) as c:
+    with _connect() as c:
         c.row_factory=sqlite3.Row
         return [dict(r) for r in c.execute('SELECT id,username,role,active,created_at FROM admin_users ORDER BY id')]
 
@@ -1105,7 +1109,7 @@ def create_admin_user(payload:dict,x_admin_key:str=Header(default='')):
     salt=secrets.token_hex(16)
     digest=hashlib.pbkdf2_hmac('sha256',password.encode(),salt.encode(),240000).hex()
     try:
-        with sqlite3.connect(DB) as c: c.execute('INSERT INTO admin_users(username,password_hash,role) VALUES(?,?,?)',(username,salt+':'+digest,role))
+        with _connect() as c: c.execute('INSERT INTO admin_users(username,password_hash,role) VALUES(?,?,?)',(username,salt+':'+digest,role))
     except sqlite3.IntegrityError: raise HTTPException(409,'Bu login mavjud.')
     return {'ok':True}
 
@@ -1114,7 +1118,7 @@ def update_admin_user(user_id:int,payload:dict,x_admin_key:str=Header(default=''
     _admin_guard(x_admin_key,'admins')
     role=str(payload.get('role','operator')); active=int(bool(payload.get('active',True)))
     if role not in ADMIN_ROLES: raise HTTPException(400,'Rol noto‘g‘ri.')
-    with sqlite3.connect(DB) as c:
+    with _connect() as c:
         cur=c.execute('UPDATE admin_users SET role=?,active=? WHERE id=?',(role,active,user_id))
         if cur.rowcount==0: raise HTTPException(404,'Admin topilmadi.')
     return {'ok':True}
@@ -1122,7 +1126,7 @@ def update_admin_user(user_id:int,payload:dict,x_admin_key:str=Header(default=''
 def _get_shop_settings():
     defaults={'delivery_fees':DELIVERY_FEES,'delivery_labels':DELIVERY_LABELS,'delivery_area':'Toshkent shahri'}
     try:
-        with sqlite3.connect(DB) as c:
+        with _connect() as c:
             rows=c.execute('SELECT setting_key,setting_value FROM shop_settings').fetchall()
         for key,value in rows:
             try: defaults[key]=json.loads(value)
@@ -1145,7 +1149,7 @@ def update_admin_settings(payload:dict,x_admin_key:str=Header(default='')):
     labels=payload.get('delivery_labels',current['delivery_labels'])
     area=str(payload.get('delivery_area',current['delivery_area']))[:120]
     values={'delivery_fees':fees,'delivery_labels':labels,'delivery_area':area}
-    with sqlite3.connect(DB) as c:
+    with _connect() as c:
         for key,value in values.items():
             c.execute('INSERT INTO shop_settings(setting_key,setting_value) VALUES(?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value',(key,json.dumps(value,ensure_ascii=False)))
     return _get_shop_settings()
@@ -1153,7 +1157,7 @@ def update_admin_settings(payload:dict,x_admin_key:str=Header(default='')):
 @app.delete('/api/admin/categories/{category_id}')
 def delete_category(category_id:int,x_admin_key:str=Header(default='')):
     _admin_guard(x_admin_key,'categories')
-    with sqlite3.connect(DB) as c:
+    with _connect() as c:
         row=c.execute('SELECT name FROM categories WHERE id=?',(category_id,)).fetchone()
         if not row: raise HTTPException(404,'Kategoriya topilmadi.')
         count=c.execute('SELECT COUNT(*) FROM products WHERE category=? AND active=1',(row[0],)).fetchone()[0]
@@ -1164,9 +1168,10 @@ def delete_category(category_id:int,x_admin_key:str=Header(default='')):
 @app.get('/api/admin/gift-cards/{card_id}/redemptions')
 def gift_card_redemptions(card_id:int,x_admin_key:str=Header(default='')):
     _admin_guard(x_admin_key,'gift_cards')
-    with sqlite3.connect(DB) as c:
+    with _connect() as c:
         c.row_factory=sqlite3.Row
         return [dict(r) for r in c.execute('SELECT * FROM gift_card_redemptions WHERE gift_card_id=? ORDER BY id DESC',(card_id,))]
 
 
+app.mount('/uploads',StaticFiles(directory=UPLOAD_DIR),name='uploads')
 app.mount('/',StaticFiles(directory=BASE/'static',html=True),name='static')
