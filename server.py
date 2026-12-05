@@ -1,1 +1,1000 @@
-/mnt/data/server(4).py
+import os, json, hmac, hashlib, time, sqlite3, secrets, base64, mimetypes, re, threading, collections, asyncio
+from urllib.parse import parse_qsl
+from pathlib import Path
+from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse as _FileResponse
+from pydantic import BaseModel, Field
+from dotenv import load_dotenv
+import httpx
+load_dotenv()
+
+BASE=Path(__file__).parent
+BOT_TOKEN=os.getenv('BOT_TOKEN','')
+ADMIN_CHAT_ID=os.getenv('ADMIN_CHAT_ID','')
+BOT_USERNAME=os.getenv('BOT_USERNAME','')
+WEBAPP_URL=os.getenv('WEBAPP_URL','')
+WEBHOOK_SECRET=os.getenv('WEBHOOK_SECRET','')
+DB=Path(os.getenv('DATABASE_PATH',str(BASE/'orders.sqlite3')))
+SERVER_STARTED=time.strftime('%Y-%m-%d %H:%M UTC',time.gmtime())
+DB.parent.mkdir(parents=True,exist_ok=True)
+
+# ---- v7: xavfsiz va barqaror SQLite ulanishi (har safar yopiladi, WAL, timeout) ----
+class _Conn(sqlite3.Connection):
+    def __exit__(self,*a):
+        try: return super().__exit__(*a)
+        finally: self.close()
+def _connect():
+    c=sqlite3.connect(DB,timeout=15,factory=_Conn)
+    try: c.execute('PRAGMA journal_mode=WAL')
+    except Exception: pass
+    c.execute('PRAGMA busy_timeout=15000')
+    return c
+
+# ---- v7: oddiy tezlik cheklovi (xotirada) ----
+_RL={}; _RL_LOCK=threading.Lock()
+def _rl_count(key,window):
+    now=time.time()
+    with _RL_LOCK:
+        q=_RL.get(key)
+        if not q: return 0
+        while q and now-q[0]>window: q.popleft()
+        return len(q)
+def _rl_add(key):
+    with _RL_LOCK:
+        if len(_RL)>5000:
+            for k in [k for k,v in _RL.items() if not v or time.time()-v[-1]>3600]: _RL.pop(k,None)
+        _RL.setdefault(key,collections.deque()).append(time.time())
+def _client_ip(request):
+    fwd=request.headers.get('x-forwarded-for','')
+    return (fwd.split(',')[0].strip() or (request.client.host if request.client else 'x'))
+
+# ---- v7: rasmlar bazaga emas, diskka saqlanadi ----
+UPLOAD_DIR=DB.parent/'uploads'; UPLOAD_DIR.mkdir(parents=True,exist_ok=True)
+_IMG_RE=re.compile(r'^data:image/(png|jpeg|jpg|webp|gif);base64,(.+)$',re.S)
+def _img_to_file(data_uri):
+    m=_IMG_RE.match(str(data_uri))
+    if not m: raise HTTPException(400,'Faqat PNG, JPEG, WEBP yoki GIF rasm yuklash mumkin.')
+    try: raw=base64.b64decode(m.group(2),validate=True)
+    except Exception: raise HTTPException(400,'Rasm buzilgan.')
+    if len(raw)>6*1024*1024: raise HTTPException(413,'Rasm hajmi juda katta.')
+    ext='jpg' if m.group(1) in ('jpeg','jpg') else m.group(1)
+    name=hashlib.sha256(raw).hexdigest()[:24]+'.'+ext
+    p=UPLOAD_DIR/name
+    if not p.exists(): p.write_bytes(raw)
+    return '/uploads/'+name
+app=FastAPI(title='Sora Flowers Mini App')
+# Telegram Mini App may be opened from the production Netlify domain,
+# a Netlify deploy-preview domain, or an updated custom frontend domain.
+# The API does not use cookie credentials; protected endpoints validate
+# Telegram initData (or the admin API key) independently of CORS.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=([o.strip() for o in os.getenv('CORS_ORIGINS','').split(',') if o.strip()] or ['*']),
+    allow_credentials=False,
+    allow_methods=['*'],
+    allow_headers=['*'],
+    max_age=600,
+)
+
+@app.middleware('http')
+async def _security_headers(request:Request,call_next):
+    resp=await call_next(request)
+    resp.headers.setdefault('X-Content-Type-Options','nosniff')
+    resp.headers.setdefault('Referrer-Policy','no-referrer')
+    p=request.url.path
+    if p.startswith('/admin'):
+        resp.headers['X-Frame-Options']='DENY'; resp.headers['Cache-Control']='no-store'
+    if p.startswith('/api/'): resp.headers.setdefault('Cache-Control','no-store')
+    return resp
+
+@app.on_event('startup')
+def _migrate_data_images():
+    try:
+        with _connect() as c:
+            for pid,img in c.execute("SELECT id,img FROM products WHERE img LIKE 'data:image/%'").fetchall():
+                try: c.execute('UPDATE products SET img=? WHERE id=?',(_img_to_file(img),pid))
+                except Exception as e: print('img migrate skip',pid,type(e).__name__)
+    except Exception as e: print('img migrate failed',type(e).__name__)
+
+# ---- v8: to'lov skrinshotlari (ochiq papkada EMAS, faqat admin token bilan ochiladi) ----
+PROOF_DIR=DB.parent/'proofs'; PROOF_DIR.mkdir(parents=True,exist_ok=True)
+_PROOF_RE=re.compile(r'^data:image/(png|jpeg|jpg|webp);base64,(.+)$',re.S)
+def _save_proof(data_uri):
+    m=_PROOF_RE.match(str(data_uri))
+    if not m: raise HTTPException(400,'To‘lov skrinshoti PNG, JPG yoki WEBP rasm bo‘lishi kerak.')
+    try: raw=base64.b64decode(m.group(2),validate=True)
+    except Exception: raise HTTPException(400,'Skrinshot buzilgan.')
+    if len(raw)<1000 or len(raw)>7*1024*1024: raise HTTPException(413,'Skrinshot hajmi noto‘g‘ri (7 MB gacha).')
+    if raw[:3]==b'\xff\xd8\xff': ext='jpg'
+    elif raw[:8]==b'\x89PNG\r\n\x1a\n': ext='png'
+    elif raw[:4]==b'RIFF' and raw[8:12]==b'WEBP': ext='webp'
+    else: raise HTTPException(400,'Skrinshot rasm formatida emas.')
+    name=secrets.token_hex(12)+'.'+ext
+    (PROOF_DIR/name).write_bytes(raw)
+    return name
+
+# ---- v7.1: DB bilan ishlaydigan handlerlar threadpool'da, Telegram so'rovlari asosiy loop'da ----
+_LOOP=None
+def _aw(coro):
+    if _LOOP is None: raise RuntimeError('Event loop tayyor emas')
+    return asyncio.run_coroutine_threadsafe(coro,_LOOP).result(timeout=90)
+@app.on_event('startup')
+async def _grab_loop():
+    global _LOOP
+    _LOOP=asyncio.get_running_loop()
+
+class Customer(BaseModel):
+    name:str=Field(min_length=2,max_length=100)
+    phone:str=Field(min_length=9,max_length=25)
+    address:str=Field(min_length=5,max_length=500)
+    delivery_time:str=Field(default='',max_length=100)
+    note:str=Field(default='',max_length=1000)
+    latitude:float|None=Field(default=None,ge=-90,le=90)
+    longitude:float|None=Field(default=None,ge=-180,le=180)
+class Item(BaseModel):
+    name:str=Field(min_length=1,max_length=160)
+    qty:int=Field(ge=1,le=30)
+    price:int=Field(ge=0,le=100000000)
+class Order(BaseModel):
+    customer:Customer
+    delivery_method:str=Field(default='standard',max_length=20)
+    payment_method:str=Field(default='cash',max_length=30)
+    items:list[Item]=Field(min_length=1,max_length=30)
+    total:int=Field(ge=0,le=1000000000)
+    payment_proof:str=Field(default='',max_length=9000000)
+
+DELIVERY_FEES={'standard':20000,'express':30000,'bts':43750}
+# Karta rekvizitlari: Render'da CARD_NUMBER / CARD_HOLDER bilan almashtirish yoki admin paneldagi Sozlamalardan o'zgartirish mumkin
+PAYMENT_CARD_DEFAULT={'number':os.getenv('CARD_NUMBER','9860 0201 1013 4457'),'holder':os.getenv('CARD_HOLDER','Murodjonov Sardor')}
+DELIVERY_LABELS={'standard':'Standard','express':'Tezkor','bts':'BTS pochta'}
+
+def init_db():
+    with _connect() as c:
+        c.execute("""CREATE TABLE IF NOT EXISTS orders(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            telegram_user_id TEXT, customer_name TEXT, phone TEXT, address TEXT,
+            delivery_time TEXT, payment_method TEXT, items_json TEXT, total INTEGER,
+            status TEXT DEFAULT 'new', delivery_method TEXT DEFAULT 'standard',
+            delivery_fee INTEGER DEFAULT 0, note TEXT DEFAULT '',
+            latitude REAL, longitude REAL)""")
+        existing={row[1] for row in c.execute("PRAGMA table_info(orders)").fetchall()}
+        migrations={
+            'delivery_method':"ALTER TABLE orders ADD COLUMN delivery_method TEXT DEFAULT 'standard'",
+            'delivery_fee':"ALTER TABLE orders ADD COLUMN delivery_fee INTEGER DEFAULT 0",
+            'note':"ALTER TABLE orders ADD COLUMN note TEXT DEFAULT ''",
+            'latitude':"ALTER TABLE orders ADD COLUMN latitude REAL",
+            'longitude':"ALTER TABLE orders ADD COLUMN longitude REAL",
+            'payment_status':"ALTER TABLE orders ADD COLUMN payment_status TEXT DEFAULT ''",
+            'payment_proof':"ALTER TABLE orders ADD COLUMN payment_proof TEXT DEFAULT ''",
+        }
+        for col,sql in migrations.items():
+            if col not in existing:c.execute(sql)
+        if 'inventory_deducted' not in existing:
+            c.execute('ALTER TABLE orders ADD COLUMN inventory_deducted INTEGER NOT NULL DEFAULT 0')
+        c.execute("""CREATE TABLE IF NOT EXISTS customers(
+            telegram_user_id TEXT PRIMARY KEY, profile_json TEXT NOT NULL DEFAULT '{}', updated_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
+        c.execute("""CREATE TABLE IF NOT EXISTS customer_state(
+            telegram_user_id TEXT PRIMARY KEY, cart_json TEXT NOT NULL DEFAULT '{}', favorites_json TEXT NOT NULL DEFAULT '[]', updated_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
+        c.execute("""CREATE TABLE IF NOT EXISTS products(
+            id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, source_name TEXT DEFAULT '', size TEXT DEFAULT '', price INTEGER NOT NULL DEFAULT 0,
+            img TEXT DEFAULT '', out_of_stock INTEGER NOT NULL DEFAULT 0, category TEXT DEFAULT '',
+            description TEXT DEFAULT '', stock INTEGER NOT NULL DEFAULT 0, low_stock_threshold INTEGER NOT NULL DEFAULT 3,
+            active INTEGER NOT NULL DEFAULT 1, image_custom INTEGER NOT NULL DEFAULT 0, stock_managed INTEGER NOT NULL DEFAULT 0,
+            wt TEXT DEFAULT '', tp TEXT DEFAULT '', lt INTEGER NOT NULL DEFAULT 0, df INTEGER NOT NULL DEFAULT 0, tx INTEGER NOT NULL DEFAULT 0, light_text TEXT DEFAULT '', tox_text TEXT DEFAULT '',
+            updated_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
+        product_columns={row[1] for row in c.execute("PRAGMA table_info(products)").fetchall()}
+        product_migrations={
+            'wt':"ALTER TABLE products ADD COLUMN wt TEXT DEFAULT ''",
+            'tp':"ALTER TABLE products ADD COLUMN tp TEXT DEFAULT ''",
+            'lt':"ALTER TABLE products ADD COLUMN lt INTEGER NOT NULL DEFAULT 0",
+            'df':"ALTER TABLE products ADD COLUMN df INTEGER NOT NULL DEFAULT 0",
+            'tx':"ALTER TABLE products ADD COLUMN tx INTEGER NOT NULL DEFAULT 0",
+            'light_text':"ALTER TABLE products ADD COLUMN light_text TEXT DEFAULT ''",
+            'tox_text':"ALTER TABLE products ADD COLUMN tox_text TEXT DEFAULT ''",
+            'name_ru':"ALTER TABLE products ADD COLUMN name_ru TEXT DEFAULT ''",
+            'name_en':"ALTER TABLE products ADD COLUMN name_en TEXT DEFAULT ''",
+            'description_ru':"ALTER TABLE products ADD COLUMN description_ru TEXT DEFAULT ''",
+            'description_en':"ALTER TABLE products ADD COLUMN description_en TEXT DEFAULT ''",
+        }
+        for col,sql in product_migrations.items():
+            if col not in product_columns:
+                c.execute(sql)
+        c.execute("""CREATE TABLE IF NOT EXISTS categories(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, active INTEGER NOT NULL DEFAULT 1,
+            sort_order INTEGER NOT NULL DEFAULT 0, created_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
+        c.execute("""CREATE TABLE IF NOT EXISTS admin_users(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,
+            role TEXT NOT NULL DEFAULT 'operator', active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
+        c.execute("""CREATE TABLE IF NOT EXISTS inventory_movements(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, product_id TEXT NOT NULL, delta INTEGER NOT NULL,
+            reason TEXT DEFAULT '', admin_username TEXT DEFAULT '', created_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
+        c.execute("""CREATE TABLE IF NOT EXISTS gift_cards(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL UNIQUE, value INTEGER NOT NULL,
+            balance INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'active', expires_at TEXT DEFAULT '',
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
+        c.execute("""CREATE TABLE IF NOT EXISTS gift_card_redemptions(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, gift_card_id INTEGER NOT NULL, order_id INTEGER,
+            amount INTEGER NOT NULL, telegram_user_id TEXT DEFAULT '', created_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
+        c.execute("""CREATE TABLE IF NOT EXISTS shop_settings(
+            setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL)""")
+        defaults={'delivery_fees':DELIVERY_FEES if 'DELIVERY_FEES' in globals() else {'standard':20000,'express':30000,'bts':43750},
+                  'delivery_labels':{'standard':'Standard','express':'Tezkor','bts':'BTS pochta'},
+                  'delivery_area':'Toshkent shahri'}
+        for key,value in defaults.items():
+            c.execute('INSERT OR IGNORE INTO shop_settings(setting_key,setting_value) VALUES(?,?)',(key,json.dumps(value,ensure_ascii=False)))
+        c.execute("CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(telegram_user_id)")
+        c.execute("CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status)")
+        c.execute("CREATE INDEX IF NOT EXISTS idx_products_category ON products(category)")
+        # SORA FLOWERS catalog import: idempotent, preserves manual stock changes after first import.
+        catalog_items = [{'id': 'catalog-08', 'name': 'Diffenbaxiya (Dieffenbachia)', 'price': 135000, 'category': 'Xona o‘simliklari / Dekorativ-bargli o‘simliklar', 'stock': 1, 'description': "Dieffenbachia ('Exotica' / 'Camilla') — yashil hoshiyali va och qaymoqrang-oq xolli yirik, hashamatli barglarga ega manzarali xona o‘simligi.", 'wt': 'Me’yorida', 'tp': '18–25°C', 'lt': 2, 'df': 1, 'tx': 1, 'img': '/static/products/catalog_08.webp', 'image_custom': 1, 'light_text': '', 'tox_text': 'Ehtiyot bo‘ling'}, {'id': 'catalog-09', 'name': 'Filodendron Birkin (Philodendron Birkin)', 'price': 130000, 'category': 'Xona o‘simliklari / Dekorativ-bargli o‘simliklar', 'stock': 1, 'description': "Philodendron 'Birkin' — to‘q yashil barglari bo‘ylab oq-qaymoqrang nozik chiziqlar tortilgan noyob navli o‘simlik. «招財進寶» yozuvli oq qirrali sopol tuvak va dekorativ mox bilan bezatilgan.", 'wt': 'Me’yorida', 'tp': '18–26°C', 'lt': 3, 'df': 1, 'tx': 1, 'img': '/static/products/catalog_09.webp', 'image_custom': 1, 'light_text': '', 'tox_text': 'Ehtiyot bo‘ling'}, {'id': 'catalog-10', 'name': 'Echinocactus grusonii (Shisha idishdagi rangli kaktuslar)', 'price': 90000, 'category': 'Xona o‘simliklari / Kaktuslar va sukkulentlar', 'stock': 1, 'description': 'Shaffof shisha silindr idishlarda dekorativ qum ustiga joylashtirilgan, tikanlari tabiiy va yorqin ranglarga (ko‘k, sariq, yashil, qizil) bo‘yalgan shar shaklidagi kaktuslar.', 'wt': 'Kam', 'tp': '18–28°C', 'lt': 5, 'df': 1, 'tx': 0, 'img': '/static/products/catalog_10.webp', 'image_custom': 1, 'light_text': '', 'tox_text': 'Ehtiyot bo‘ling'}, {'id': 'catalog-11', 'name': 'Baxt bambuki (Yashil timsohcha tuvagida)', 'price': 110000, 'category': 'Xona o‘simliklari / Dekorativ-bargli o‘simliklar', 'stock': 1, 'description': 'Dracaena sanderiana poyalari va qora dekorativ toshchalar bilan bezatilgan, tabassum qilayotgan yashil timsohcha shaklidagi sopol tuvakdagi mini kompozitsiya.', 'wt': 'Kam', 'tp': '18–25°C', 'lt': 3, 'df': 1, 'tx': 1, 'img': '/static/products/catalog_11.webp', 'image_custom': 1, 'light_text': '', 'tox_text': 'Ehtiyot bo‘ling'}, {'id': 'catalog-12', 'name': 'Baxt bambuki (Ko‘k-binafsha filcha tuvagida)', 'price': 110000, 'category': 'Xona o‘simliklari / Dekorativ-bargli o‘simliklar', 'stock': 1, 'description': 'Ko‘zlari yumilgan yoqimli och ko‘k-binafsha filcha shaklidagi sopol tuvakda, qora dekorativ toshlar bilan bezatilgan Dracaena sanderiana o‘simligi.', 'wt': 'Me’yorida', 'tp': '18–25°C', 'lt': 3, 'df': 1, 'tx': 1, 'img': '/static/products/catalog_12.webp', 'image_custom': 1, 'light_text': '', 'tox_text': 'Ehtiyot bo‘ling'}, {'id': 'catalog-13', 'name': 'Baxt bambuki (Korgi kuchukcha tuvagida)', 'price': 110000, 'category': 'Xona o‘simliklari / Dekorativ-bargli o‘simliklar', 'stock': 1, 'description': 'Sariq-oq rangli yoqimli Korgi kuchukchasi shaklidagi sopol tuvakda, qora dekorativ toshlar bilan bezatilgan Dracaena sanderiana mini kompozitsiyasi.', 'wt': 'Me’yorida', 'tp': '18–25°C', 'lt': 3, 'df': 1, 'tx': 1, 'img': '/static/products/catalog_13.webp', 'image_custom': 1, 'light_text': '', 'tox_text': 'Ehtiyot bo‘ling'}, {'id': 'catalog-14', 'name': 'Kliviya miniata (Clivia miniata — Oqqush dekorli kompozitsiya)', 'price': 150000, 'category': 'Xona o‘simliklari / Gullaydigan va dekorativ o‘simliklar', 'stock': 1, 'description': 'Clivia miniata — to‘q yashil tasmasimon bargli o‘simlik. Kulrang keramik tuvakda oqqush haykalchalari va ikki yonida shisha florarium sharlari bilan bezatilgan kompozitsiya.', 'wt': 'Me’yorida', 'tp': '18–24°C', 'lt': 2, 'df': 1, 'tx': 1, 'img': '/static/products/catalog_14.webp', 'image_custom': 1, 'light_text': '', 'tox_text': 'Ehtiyot bo‘ling'}, {'id': 'catalog-15', 'name': 'Murayya panikulata / Xitoy mirta bonsayi (Landshaft kompozitsiyasi)', 'price': 200000, 'category': 'Xona o‘simliklari / Mini-bonsay va kompozitsiyalar', 'stock': 1, 'description': 'Mayda yaltiroq yashil bargli manzarali daraxtsimon o‘simlik — tosh, ko‘prikcha va kichik rohib haykalchasi bilan bezatilgan oq-yashil sopol tuvakdagi bonsay kompozitsiyasi.', 'wt': 'Ko‘proq', 'tp': '18–25°C', 'lt': 3, 'df': 2, 'tx': 0, 'img': '/static/products/catalog_15.webp', 'image_custom': 1, 'light_text': '', 'tox_text': 'Xavfsiz'}, {'id': 'catalog-16', 'name': 'Baxt bambuki (Banan shaklidagi tuvakda)', 'price': 150000, 'category': 'Xona o‘simliklari / Dekorativ-bargli o‘simliklar', 'stock': 1, 'description': 'Sariq banan shaklidagi sopol tuvakda, oq ayiqcha va qizil olma haykalchalari hamda qora dekorativ toshlar bilan bezatilgan Dracaena sanderiana kompozitsiyasi.', 'wt': 'Kam', 'tp': '18–25°C', 'lt': 3, 'df': 1, 'tx': 1, 'img': '/static/products/catalog_16.webp', 'image_custom': 1, 'light_text': '', 'tox_text': 'Ehtiyot bo‘ling'}, {'id': 'catalog-17', 'name': 'Podokarpus (Buddha qarag‘ayi — Qizil krujka tuvakda)', 'price': 135000, 'category': 'Xona o‘simliklari / Mini-bonsay va kompozitsiyalar', 'stock': 1, 'description': 'Podocarpus macrophyllus — ignabargli daraxtsimon o‘simlik. Qor parchalari va «MERRY AF» yozuvli qizil keramik krujkada kichik uy, oq ayiqcha va tipratikan haykalchalari bilan bezatilgan mini kompozitsiya.', 'wt': 'Me’yorida', 'tp': '16–24°C', 'lt': 3, 'df': 2, 'tx': 1, 'img': '/static/products/catalog_17.webp', 'image_custom': 1, 'light_text': '', 'tox_text': 'Ehtiyot bo‘ling'}, {'id': 'catalog-18', 'name': 'Baxt bambuki (Kiyikcha dekorli kulrang-yashil tuvakda)', 'price': 160000, 'category': 'Xona o‘simliklari / Dekorativ-bargli o‘simliklar', 'stock': 1, 'description': 'Dracaena sanderiana poyalari, oq dekorativ toshlar, yashil mox va kichik kiyikcha haykalchasi bilan bezatilgan, relef naqshli kulrang-yashil sopol tuvakdagi mini kompozitsiya.', 'wt': 'Kam', 'tp': '18–25°C', 'lt': 3, 'df': 1, 'tx': 1, 'img': '/static/products/catalog_18.webp', 'image_custom': 1, 'light_text': '', 'tox_text': 'Ehtiyot bo‘ling'}, {'id': 'catalog-19', 'name': 'Kalanxoe Blossfelda (Kalanchoe blossfeldiana)', 'price': 60000, 'category': 'Xona o‘simliklari / Gullaydigan o‘simliklar', 'stock': 1, 'description': 'Kalanchoe blossfeldiana — to‘q yashil etli barglar orasida pushti, binafsha, zarg‘aldoq va qizil rangli to‘pgullar ochadigan uzoq gullovchi sukkulent xona o‘simligi.', 'wt': 'Me’yorida', 'tp': '18–25°C', 'lt': 5, 'df': 1, 'tx': 1, 'img': '/static/products/catalog_19.webp', 'image_custom': 1, 'light_text': '', 'tox_text': 'Ehtiyot bo‘ling'}, {'id': 'catalog-20', 'name': "Kalateya Medalyon (Calathea roseopicta 'Medallion')", 'price': 120000, 'category': 'Xona o‘simliklari / Dekorativ-bargli o‘simliklar', 'stock': 1, 'description': "Calathea roseopicta 'Medallion' — yuqori qismi och va to‘q yashil naqshli, ostki tomoni esa to‘q binafsha-qizg‘ish tusdagi keng oval bargli tropik o‘simlik.", 'wt': 'Me’yorida', 'tp': '18–25°C', 'lt': 2, 'df': 2, 'tx': 0, 'img': '/static/products/catalog_20.webp', 'image_custom': 1, 'light_text': '', 'tox_text': 'Xavfsiz'}, {'id': 'catalog-21', 'name': 'Kalateya Lansifoliya (Calathea lancifolia / Rattlesnake)', 'price': 120000, 'category': 'Xona o‘simliklari / Dekorativ-bargli o‘simliklar', 'stock': 1, 'description': 'Goeppertia insignis (Calathea lancifolia) — to‘lqinli chetli uzunchoq yashil barglarida to‘q yashil dog‘lar va ostki qismida binafsha rangga ega manzarali o‘simlik.', 'wt': 'Me’yorida', 'tp': '18–25°C', 'lt': 2, 'df': 2, 'tx': 0, 'img': '/static/products/catalog_21.webp', 'image_custom': 1, 'light_text': '', 'tox_text': 'Xavfsiz'}, {'id': 'catalog-22', 'name': 'Kalateya Makoyana (Calathea makoyana — Tovus guli)', 'price': 120000, 'category': 'Xona o‘simliklari / Dekorativ-bargli o‘simliklar', 'stock': 1, 'description': 'Goeppertia makoyana — och yashil barg yuzasida tovus patini eslatuvchi to‘q yashil naqshlar chizilgan, kechqurun barglarini yuqoriga ko‘taruvchi («ibodat o‘simligi») tropik gul.', 'wt': 'Me’yorida', 'tp': '18–25°C', 'lt': 2, 'df': 2, 'tx': 0, 'img': '/static/products/catalog_22.webp', 'image_custom': 1, 'light_text': '', 'tox_text': 'Xavfsiz'}, {'id': 'catalog-23', 'name': "Kalateya Dotti (Calathea roseopicta 'Dottie')", 'price': 120000, 'category': 'Xona o‘simliklari / Dekorativ-bargli o‘simliklar', 'stock': 1, 'description': "Calathea roseopicta 'Dottie' — to‘q binafsha-qora tusdagi yaltiroq barglari bo‘ylab yorqin pushti chiziqlar tortilgan noyob manzarali xona o‘simligi.", 'wt': 'Me’yorida', 'tp': '18–25°C', 'lt': 2, 'df': 2, 'tx': 0, 'img': '/static/products/catalog_23.webp', 'image_custom': 1, 'light_text': '', 'tox_text': 'Xavfsiz'}, {'id': 'catalog-24', 'name': "Aglaonema Pushti (Aglaonema 'Pink' / 'Valentine')", 'price': 110000, 'category': 'Xona o‘simliklari / Dekorativ-bargli o‘simliklar', 'stock': 1, 'description': 'Aglaonema — yashil hoshiyali va yorqin pushti-qizg‘ish tusdagi rang-barang barglarga ega chidamli va ko‘rkam xona o‘simligi.', 'wt': 'Me’yorida', 'tp': '18–26°C', 'lt': 3, 'df': 1, 'tx': 1, 'img': '/static/products/catalog_24.webp', 'image_custom': 1, 'light_text': '', 'tox_text': 'Ehtiyot bo‘ling'}, {'id': 'catalog-25', 'name': "Aglaonema Siam Aurora (Aglaonema 'Siam Aurora')", 'price': 110000, 'category': 'Xona o‘simliklari / Dekorativ-bargli o‘simliklar', 'stock': 1, 'description': "Aglaonema 'Siam Aurora' — to‘q yashil barglari cheti va tomirlari yorqin qizil-pushti hoshiya bilan bezatilgan mashhur manzarali xona o‘simligi.", 'wt': 'Me’yorida', 'tp': '18–26°C', 'lt': 2, 'df': 1, 'tx': 1, 'img': '/static/products/catalog_25.webp', 'image_custom': 1, 'light_text': '', 'tox_text': 'Ehtiyot bo‘ling'}]
+        for item in catalog_items:
+            c.execute('INSERT OR IGNORE INTO categories(name) VALUES(?)',(item['category'],))
+            exists=c.execute('SELECT id FROM products WHERE id=? OR name=?',(item['id'],item['name'])).fetchone()
+            if exists:
+                # v8.1: mavjud mahsulotga TEGILMAYDI (ombor, narx, nom, arxiv holati saqlanadi); faqat bo'sh maydonlar to'ldiriladi
+                c.execute('''UPDATE products SET img=CASE WHEN COALESCE(img,'')='' THEN ? ELSE img END,
+                    image_custom=CASE WHEN COALESCE(img,'')='' THEN 1 ELSE image_custom END,
+                    category=CASE WHEN COALESCE(category,'')='' THEN ? ELSE category END,
+                    description=CASE WHEN COALESCE(description,'')='' THEN ? ELSE description END,
+                    wt=CASE WHEN COALESCE(wt,'')='' THEN ? ELSE wt END,tp=CASE WHEN COALESCE(tp,'')='' THEN ? ELSE tp END,
+                    light_text=CASE WHEN COALESCE(light_text,'')='' THEN ? ELSE light_text END,
+                    tox_text=CASE WHEN COALESCE(tox_text,'')='' THEN ? ELSE tox_text END WHERE id=?''',
+                    (item['img'].replace('/static/','/'),item['category'],item['description'],item['wt'],item['tp'],item['light_text'],item['tox_text'],exists[0]))
+            else:
+                c.execute('''INSERT INTO products(id,name,source_name,price,img,category,description,stock,stock_managed,image_custom,wt,tp,lt,df,tx,light_text,tox_text,active)
+                    VALUES(?,?,?,?,?,?,?,?,1,1,?,?,?,?,?,?,?,1)''',
+                    (item['id'],item['name'],item['name'],item['price'],item['img'].replace('/static/','/'),item['category'],item['description'],10,item['wt'],item['tp'],item['lt'],item['df'],item['tx'],item['light_text'],item['tox_text']))
+
+        product_cols={row[1] for row in c.execute("PRAGMA table_info(products)").fetchall()}
+        if 'image_custom' not in product_cols:
+            c.execute('ALTER TABLE products ADD COLUMN image_custom INTEGER NOT NULL DEFAULT 0')
+        if 'stock_managed' not in product_cols:
+            c.execute('ALTER TABLE products ADD COLUMN stock_managed INTEGER NOT NULL DEFAULT 0')
+        if 'source_name' not in product_cols:
+            c.execute("ALTER TABLE products ADD COLUMN source_name TEXT DEFAULT ''")
+        c.execute("UPDATE products SET source_name=name WHERE source_name IS NULL OR source_name=''")
+        c.execute("INSERT OR IGNORE INTO shop_settings(setting_key,setting_value) VALUES('db_created_at',?)",(json.dumps(time.strftime('%Y-%m-%d %H:%M UTC',time.gmtime())),))
+
+def load_catalog():
+    # ZIP catalog is embedded in index.html; also support a standalone catalog.json.
+    catalog_file=BASE/'catalog.json'
+    if catalog_file.exists():
+        return json.loads(catalog_file.read_text('utf-8'))
+    html_file=BASE/'index.html'
+    if not html_file.exists():
+        html_file=BASE/'static'/'index.html'
+    if not html_file.exists():
+        raise RuntimeError('Katalog topilmadi: index.html mavjud emas')
+    html=html_file.read_text('utf-8')
+    import re
+    match=re.search(r'<script id="data" type="application/json">([\s\S]*?)</script>',html)
+    if not match:
+        raise RuntimeError('index.html ichida katalog ma’lumoti topilmadi')
+    return json.loads(match.group(1))
+init_db()
+
+def product_key(name: str) -> str:
+    return hashlib.sha1(str(name).encode('utf-8')).hexdigest()[:16]
+
+def seed_products():
+    try:
+        data=load_catalog()
+        with _connect() as c:
+            for item in data.get('items',[]):
+                name=str(item.get('name','')).strip()
+                if not name: continue
+                pid=product_key(name)
+                c.execute('''INSERT OR IGNORE INTO products
+                    (id,name,source_name,size,price,img,out_of_stock,category,description,stock,low_stock_threshold,active,stock_managed,wt,tp,lt,df,tx)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?,1,1,?,?,?,?,?)''',
+                    (pid,name,name,str(item.get('size','')),int(item.get('price') or 0),str(item.get('img') or ''),
+                     int(bool(item.get('out'))),str(item.get('cat','')),str(item.get('desc','')),10,3,
+                     str(item.get('wt') or ''),str(item.get('tp') or ''),int(item.get('lt') or 0),
+                     int(item.get('df') or 0),int(bool(item.get('tx',False)))))
+            # Keep the six products' confirmed price synchronized even when
+            # Render is using an existing persistent SQLite database.
+            confirmed_prices = {
+                'Baxt bambugi — Mushukcha tuvakda': 100000,
+                'Baxt bambugi — Cho‘chqacha tuvakda': 100000,
+                'Tugmacha sukkulent — Crassula perforata': 100000,
+                'Baxt bambugi — Bantli tuvakda': 100000,
+                'Baxt bambugi — Tarvuz tuvakda': 100000,
+                'Baxt bambugi — Xitoy naqshli tuvakda': 100000,
+            }
+            if not c.execute("SELECT 1 FROM shop_settings WHERE setting_key='migr_prices_v81'").fetchone():
+                for product_name, confirmed_price in confirmed_prices.items():
+                    c.execute('UPDATE products SET price=? WHERE name=?', (confirmed_price, product_name))
+                c.execute("INSERT INTO shop_settings(setting_key,setting_value) VALUES('migr_prices_v81','1')")
+            for i,cat in enumerate(['Gulli','Orxideya','Bargli','Palma','Sukkulent']):
+                c.execute('INSERT OR IGNORE INTO categories(name,sort_order) VALUES(?,?)',(cat,i))
+            # v8.1: BIR MARTALIK — hozirgi barcha faol gullar kamida 10 ta bo'ladi va "Tugagan" belgisi olinadi.
+            # Keyin admin kiritgan sonlar HECH QACHON o'zgartirilmaydi (qayta ishga tushganda ham).
+            if not c.execute("SELECT 1 FROM shop_settings WHERE setting_key='migr_stock10_v81'").fetchone():
+                c.execute("UPDATE products SET stock=10,stock_managed=1,out_of_stock=0 WHERE active=1 AND (stock<10 OR stock_managed=0 OR out_of_stock=1)")
+                c.execute("INSERT INTO shop_settings(setting_key,setting_value) VALUES('migr_stock10_v81','1')")
+    except Exception as exc:
+        print('Product seed warning:',exc)
+
+seed_products()
+
+def verify_init_data(raw:str):
+    if not BOT_TOKEN or not raw or len(raw)>8192: return None
+    parsed=parse_qsl(raw,keep_blank_values=True)
+    # Reject duplicate keys rather than accepting ambiguous signed payloads.
+    if len({k for k,_ in parsed}) != len(parsed): return None
+    pairs=dict(parsed)
+    their_hash=pairs.pop('hash',None)
+    if not their_hash or len(their_hash)!=64: return None
+    try:
+        auth_date=int(pairs.get('auth_date','0') or 0)
+    except (TypeError,ValueError):
+        return None
+    now=time.time()
+    if auth_date<=0 or now-auth_date>86400 or auth_date-now>300: return None
+    data_check='\n'.join(f'{k}={v}' for k,v in sorted(pairs.items()))
+    secret=hmac.new(b'WebAppData',BOT_TOKEN.encode(),hashlib.sha256).digest()
+    ours=hmac.new(secret,data_check.encode(),hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(ours,their_hash): return None
+    try:
+        user=json.loads(pairs.get('user','{}'))
+        return user if isinstance(user,dict) and user.get('id') is not None else None
+    except Exception:
+        return None
+
+async def notify_admin(text):
+    if not BOT_TOKEN or not ADMIN_CHAT_ID:
+        raise RuntimeError('BOT_TOKEN yoki ADMIN_CHAT_ID sozlanmagan')
+    async with httpx.AsyncClient(timeout=12) as client:
+        r = await client.post(
+            f'https://api.telegram.org/bot{BOT_TOKEN}/sendMessage',
+            json={'chat_id': ADMIN_CHAT_ID, 'text': text}
+        )
+        r.raise_for_status()
+        data = r.json()
+        if not data.get('ok'):
+            raise RuntimeError(data.get('description', 'Telegram xabar yuborilmadi'))
+        return data.get('result')
+
+
+async def notify_admin_photo(path,caption):
+    if not BOT_TOKEN or not ADMIN_CHAT_ID:
+        raise RuntimeError('BOT_TOKEN yoki ADMIN_CHAT_ID sozlanmagan')
+    data=Path(path).read_bytes()
+    ext=Path(path).suffix.lower().lstrip('.')
+    mime={'jpg':'image/jpeg','png':'image/png','webp':'image/webp'}.get(ext,'image/jpeg')
+    async with httpx.AsyncClient(timeout=30) as client:
+        r=await client.post(f'https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto',data={'chat_id':ADMIN_CHAT_ID,'caption':caption[:1000]},files={'photo':('payment.'+ext,data,mime)})
+        r.raise_for_status()
+        j=r.json()
+        if not j.get('ok'): raise RuntimeError(j.get('description','Rasm yuborilmadi'))
+        return j.get('result')
+
+def _telegram_webhook_url():
+    # Render automatically exposes RENDER_EXTERNAL_URL. WEBHOOK_URL can
+    # override it when the service uses a custom domain.
+    explicit = os.getenv('WEBHOOK_URL', '').strip()
+    if explicit:
+        return explicit if explicit.endswith('/telegram/webhook') else explicit.rstrip('/') + '/telegram/webhook'
+    base = os.getenv('RENDER_EXTERNAL_URL', '').strip()
+    if not base:
+        base = 'https://sora-flowers-bot.onrender.com'
+    return base.rstrip('/') + '/telegram/webhook'
+
+
+@app.on_event('startup')
+async def register_telegram_webhook():
+    """Keep Telegram's webhook URL and secret_token in sync with this service."""
+    if not BOT_TOKEN:
+        print('Telegram webhook NOT registered: BOT_TOKEN is missing.')
+        return
+    if not WEBHOOK_SECRET:
+        print('Telegram webhook NOT registered: WEBHOOK_SECRET is missing.')
+        return
+    if not re.fullmatch(r'[A-Za-z0-9_-]{1,256}', WEBHOOK_SECRET):
+        print('Telegram webhook NOT registered: WEBHOOK_SECRET must contain only A-Z, a-z, 0-9, _ or - (1-256 chars).')
+        return
+
+    url = _telegram_webhook_url()
+    if not url.startswith('https://'):
+        print('Telegram webhook NOT registered: webhook URL must use HTTPS.')
+        return
+    try:
+        result = await telegram_call('setWebhook', {
+            'url': url,
+            'secret_token': WEBHOOK_SECRET,
+            'allowed_updates': ['message', 'edited_message', 'callback_query'],
+            'drop_pending_updates': False,
+        })
+        print(f'Telegram webhook registered successfully: {url}; result={bool(result)}')
+    except Exception as exc:
+        # Do not print request URLs or credentials; they contain the bot token.
+        print(f'Telegram webhook registration failed: {type(exc).__name__}: {str(getattr(exc, "response", ""))[:300]}')
+
+
+@app.get('/api/health')
+def health(): return {'ok':True,'service':'Sora Flowers'}
+
+START_TEXT = ("🌿 SORA FLOWERS ga xush kelibsiz!\n\n"
+    "Assalomu alaykum! 💚\n\n"
+    "Biz sizga uyingiz va ofisingiz uchun turli xil chiroyli xona gullarini taklif qilamiz.\n\n"
+    "🌱 Sifatli va saralangan gullar\n"
+    "🎁 Sovg‘a uchun ajoyib tanlov\n"
+    "🚚 Yetkazib berish xizmati mavjud\n\n"
+    "📍 Manzil: Toshkent shahri, Chorsu bozori\n"
+    "📞 Aloqa: +998 94 628 20 04\n\n"
+    "🛍 Katalogimizni ko‘ring, o‘zingizga yoqqan gulni tanlang va buyurtma bering!\n\n"
+    "SORA FLOWERS — Tabiat go‘zalligi sizning uyingizda!")
+
+async def telegram_call(method, payload):
+    if not BOT_TOKEN:
+        raise HTTPException(503, 'BOT_TOKEN serverda sozlanmagan')
+    async with httpx.AsyncClient(timeout=15) as client:
+        r = await client.post(f'https://api.telegram.org/bot{BOT_TOKEN}/{method}', json=payload)
+        r.raise_for_status()
+        data = r.json()
+        if not data.get('ok'):
+            raise RuntimeError(data.get('description','Telegram API xatosi'))
+        return data.get('result')
+
+@app.post('/telegram/webhook')
+def telegram_webhook(update: dict, x_telegram_bot_api_secret_token: str = Header(default='')):
+    if not WEBHOOK_SECRET:
+        raise HTTPException(503, 'WEBHOOK_SECRET serverda sozlanmagan')
+    if not hmac.compare_digest(WEBHOOK_SECRET, x_telegram_bot_api_secret_token):
+        raise HTTPException(403, 'Webhook secret noto‘g‘ri')
+    admin_ids={x.strip() for x in os.getenv('ADMIN_USER_IDS','').split(',') if x.strip()}
+    message=update.get('message') or update.get('edited_message')
+    callback=update.get('callback_query')
+    if callback:
+        uid=str((callback.get('from') or {}).get('id',''))
+        if uid not in admin_ids:
+            _aw(telegram_call('answerCallbackQuery',{'callback_query_id':callback['id'],'text':'Ruxsat yo‘q'}))
+            return {'ok':True}
+        data=callback.get('data','')
+        chat_id=(callback.get('message') or {}).get('chat',{}).get('id')
+        mid=(callback.get('message') or {}).get('message_id')
+        _aw(telegram_call('answerCallbackQuery',{'callback_query_id':callback['id']}))
+        if data=='adm:menu':
+            kb={'inline_keyboard':[[{'text':'🆕 Yangi buyurtmalar','callback_data':'adm:orders:new'}],
+                [{'text':'📦 Barcha buyurtmalar','callback_data':'adm:orders:all'},{'text':'📊 Statistika','callback_data':'adm:stats'}],
+                [{'text':'🌸 Mahsulotlar','callback_data':'adm:products'},{'text':'⚠️ Kam qolganlar','callback_data':'adm:stock'}],
+                [{'text':'👥 Mijozlar','callback_data':'adm:customers'},{'text':'🎁 Gift Cards','callback_data':'adm:gifts'}],
+                [{'text':'🏷 Kategoriyalar','callback_data':'adm:categories'}],
+                [{'text':'🌐 Web Admin','url':os.getenv('ADMIN_WEB_URL',WEBAPP_URL.rstrip('/')+'/admin/')}]]}
+            _aw(telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':'🌿 SORA FLOWERS — ADMIN PANEL','reply_markup':kb}))
+        elif data.startswith('adm:orders:'):
+            mode=data.split(':')[-1]
+            with _connect() as c:
+                c.row_factory=sqlite3.Row
+                rows=c.execute("SELECT id,customer_name,total,status FROM orders "+("WHERE status IN ('new','Yangi') " if mode=='new' else "")+"ORDER BY id DESC LIMIT 10").fetchall()
+            lines=['📦 BUYURTMALAR']
+            buttons=[]
+            for r in rows:
+                lines.append(f"№{r['id']} · {r['customer_name']} · {int(r['total']):,} soʻm · {r['status']}")
+                buttons.append([{'text':f"№{r['id']} — statusni o‘zgartirish",'callback_data':f"adm:order:{r['id']}"}])
+            buttons.append([{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}])
+            _aw(telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':'\n'.join(lines)[:3900] if rows else 'Hozircha buyurtmalar yo‘q.','reply_markup':{'inline_keyboard':buttons}}))
+        elif data.startswith('adm:order:'):
+            oid=int(data.split(':')[-1])
+            statuses=[('accepted','Qabul qilindi'),('preparing','Tayyorlanmoqda'),('shipping','Yetkazishga berildi'),('delivered','Yetkazildi'),('cancelled','Bekor qilindi')]
+            kb={'inline_keyboard':[[{'text':label,'callback_data':f'adm:set:{oid}:{key}'}] for key,label in statuses]+[[{'text':'⬅️ Buyurtmalar','callback_data':'adm:orders:all'}]]}
+            _aw(telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':f'Buyurtma №{oid}: yangi statusni tanlang.','reply_markup':kb}))
+        elif data.startswith('adm:set:'):
+            _,_,oid,status=data.split(':',3)
+            labels={'accepted':'Qabul qilindi','preparing':'Tayyorlanmoqda','shipping':'Yetkazishga berildi','delivered':'Yetkazildi','cancelled':'Bekor qilindi'}
+            _set_order_status(int(oid),labels.get(status,status))
+            _aw(telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':f'✅ Buyurtma №{oid} statusi: {labels.get(status,status)}','reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}}))
+        elif data=='adm:stats':
+            with _connect() as c:
+                count,total=c.execute('SELECT COUNT(*),COALESCE(SUM(total),0) FROM orders').fetchone()
+                new=c.execute("SELECT COUNT(*) FROM orders WHERE status IN ('new','Yangi')").fetchone()[0]
+                products=c.execute('SELECT COUNT(*) FROM products WHERE active=1').fetchone()[0]
+            _aw(telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':f'📊 STATISTIKA\nBuyurtmalar: {count}\nYangi buyurtmalar: {new}\nBuyurtmalar summasi: {total:,} soʻm\nFaol mahsulotlar: {products}','reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}}))
+        elif data=='adm:products':
+            with _connect() as c:
+                rows=c.execute('SELECT id,name,price,stock FROM products WHERE active=1 ORDER BY name LIMIT 15').fetchall()
+            text_out='🌸 MAHSULOTLAR\n'+'\n'.join(f"{r[1]} [{r[0]}] — {r[2]:,} soʻm · qoldiq {r[3]}" for r in rows)
+            _aw(telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':text_out[:3900],'reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}}))
+        elif data=='adm:stock':
+            with _connect() as c:
+                rows=c.execute('SELECT name,stock,low_stock_threshold FROM products WHERE active=1 AND stock_managed=1 AND stock<=low_stock_threshold ORDER BY stock LIMIT 15').fetchall()
+            text_out='⚠️ KAM QOLGAN MAHSULOTLAR\n'+'\n'.join(f'{r[0]} — {r[1]} dona (chegara {r[2]})' for r in rows)
+            _aw(telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':text_out[:3900] if rows else 'Kam qolgan mahsulotlar yo‘q.','reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}}))
+        elif data=='adm:unavailable':
+            with _connect() as c:
+                rows=c.execute('SELECT name,stock FROM products WHERE active=1 AND (out_of_stock=1 OR (stock_managed=1 AND stock=0)) ORDER BY name LIMIT 15').fetchall()
+            text_out='🚫 SOTUVDA YO‘Q MAHSULOTLAR\n'+'\n'.join(f'{r[0]} — qoldiq {r[1]}' for r in rows)
+            _aw(telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':text_out[:3900] if rows else 'Tugagan mahsulotlar yo‘q.','reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}}))
+        elif data=='adm:customers':
+            with _connect() as c:
+                rows=c.execute('SELECT telegram_user_id,profile_json FROM customers ORDER BY updated_at DESC LIMIT 10').fetchall()
+            lines=['👥 OXIRGI MIJOZLAR']
+            for uid,raw in rows:
+                try: pr=json.loads(raw or '{}')
+                except Exception: pr={}
+                lines.append(f"{pr.get('name','Nomsiz')} · {pr.get('phone','')} · ID {uid}")
+            _aw(telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':'\n'.join(lines)[:3900] if rows else 'Mijozlar ma’lumoti topilmadi.','reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}}))
+        elif data=='adm:gifts':
+            with _connect() as c:
+                rows=c.execute('SELECT code,value,balance,status FROM gift_cards ORDER BY id DESC LIMIT 10').fetchall()
+            lines=['🎁 GIFT CARDS']+[f'{r[0]} · {r[1]:,} soʻm · balans {r[2]:,} · {r[3]}' for r in rows]
+            _aw(telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':'\n'.join(lines)[:3900] if rows else 'Gift Card mavjud emas. Yaratish Web Admin orqali amalga oshiriladi.','reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}}))
+        elif data=='adm:categories':
+            with _connect() as c:
+                rows=c.execute('SELECT name FROM categories WHERE active=1 ORDER BY sort_order,name').fetchall()
+            lines=['🏷 KATEGORIYALAR']+[r[0] for r in rows]
+            _aw(telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':'\n'.join(lines)[:3900],'reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}}))
+        return {'ok':True}
+    if not message:
+        return {'ok':True}
+    chat_id=message['chat']['id']
+    sender_id=str((message.get('from') or {}).get('id',''))
+    is_admin=sender_id in admin_ids
+    caption=(message.get('caption') or '').strip()
+    if message.get('photo') and is_admin and caption.startswith('/setimage '):
+        try:
+            product_id=caption.split(maxsplit=1)[1].strip()
+            photo=max(message['photo'],key=lambda x:x.get('file_size',0))
+            if photo.get('file_size',0)>5*1024*1024: raise ValueError('Rasm 5 MB dan katta.')
+            file_info=_aw(telegram_call('getFile',{'file_id':photo['file_id']}))
+            resp=httpx.get(f"https://api.telegram.org/file/bot{BOT_TOKEN}/{file_info['file_path']}",timeout=25)
+            resp.raise_for_status()
+            mime=mimetypes.guess_type(file_info['file_path'])[0] or 'image/jpeg'
+            image_data=_img_to_file('data:'+mime+';base64,'+base64.b64encode(resp.content).decode())
+            with _connect() as c:
+                cur=c.execute('UPDATE products SET img=?,image_custom=1,updated_at=CURRENT_TIMESTAMP WHERE id=?',(image_data,product_id))
+                if cur.rowcount==0: raise ValueError('Mahsulot ID topilmadi.')
+            _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':'✅ Mahsulot rasmi yangilandi.'}))
+        except Exception as exc:
+            _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':'Rasm yuklanmadi: '+str(exc)[:250]}))
+        return {'ok':True}
+    if not message.get('text','').split():
+        return {'ok':True}
+    text_in=message.get('text','').strip()
+    if text_in.startswith('/admin'):
+        if not is_admin:
+            _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':'Sizda admin panelga kirish huquqi yo‘q.'}))
+            return {'ok':True}
+        kb={'inline_keyboard':[[{'text':'🆕 Yangi buyurtmalar','callback_data':'adm:orders:new'}],
+            [{'text':'📦 Barcha buyurtmalar','callback_data':'adm:orders:all'},{'text':'📊 Statistika','callback_data':'adm:stats'}],
+            [{'text':'🌸 Mahsulotlar','callback_data':'adm:products'},{'text':'⚠️ Kam qolganlar','callback_data':'adm:stock'}],
+                [{'text':'👥 Mijozlar','callback_data':'adm:customers'},{'text':'🎁 Gift Cards','callback_data':'adm:gifts'}],
+                [{'text':'🏷 Kategoriyalar','callback_data':'adm:categories'}],
+                [{'text':'🌐 Web Admin','url':os.getenv('ADMIN_WEB_URL',WEBAPP_URL.rstrip('/')+'/admin/')}]]}
+        _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':'🌿 SORA FLOWERS — ADMIN PANEL','reply_markup':kb}))
+    elif is_admin and text_in.startswith('/setprice '):
+        parts=text_in.split()
+        if len(parts)==3:
+            try:
+                with _connect() as c: c.execute('UPDATE products SET price=?,updated_at=CURRENT_TIMESTAMP WHERE id=?',(max(0,int(parts[2])),parts[1]))
+                _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':'✅ Mahsulot narxi yangilandi.'}))
+            except Exception: _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':'Format: /setprice PRODUCT_ID PRICE'}))
+    elif is_admin and text_in.startswith('/stock '):
+        parts=text_in.split()
+        if len(parts)==3:
+            try:
+                with _connect() as c:
+                    qty=max(0,int(parts[2]))
+                    row=c.execute('SELECT stock FROM products WHERE id=?',(parts[1],)).fetchone()
+                    if not row: raise ValueError('ID topilmadi')
+                    c.execute('UPDATE products SET stock=?,stock_managed=1,out_of_stock=?,updated_at=CURRENT_TIMESTAMP WHERE id=?',(qty,int(qty==0),parts[1]))
+                    c.execute('INSERT INTO inventory_movements(product_id,delta,reason,admin_username) VALUES(?,?,?,?)',(parts[1],qty-int(row[0]),'Telegram Admin','telegram'))
+                _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':'✅ Ombor qoldig‘i yangilandi.'}))
+            except Exception: _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':'Format: /stock PRODUCT_ID QUANTITY'}))
+    elif is_admin and text_in.startswith('/addproduct '):
+        try:
+            name,price,category,stock=text_in[len('/addproduct '):].split('|',3)
+            name=name.strip(); price=int(price.strip()); category=category.strip(); stock=int(stock.strip())
+            if not name or price<0 or stock<0: raise ValueError()
+            pid=product_key(name)
+            with _connect() as c:
+                c.execute('INSERT INTO products(id,name,source_name,price,category,stock,stock_managed) VALUES(?,?,?,?,?,?,1)',(pid,name,name,price,category,stock))
+                c.execute('INSERT OR IGNORE INTO categories(name) VALUES(?)',(category,))
+            _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':f'✅ Mahsulot qo‘shildi. ID: {pid}\nWeb Admin orqali rasm va tavsif qo‘shishingiz mumkin.'}))
+        except Exception:
+            _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':'Format: /addproduct Nomi | Narxi | Kategoriya | Qoldiq'}))
+    elif is_admin and text_in.startswith('/addcategory '):
+        name=text_in[len('/addcategory '):].strip()
+        if name:
+            with _connect() as c: c.execute('INSERT OR IGNORE INTO categories(name) VALUES(?)',(name[:80],))
+            _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':'✅ Kategoriya qo‘shildi.'}))
+    elif is_admin and text_in.startswith('/setname '):
+        try:
+            pid,name=text_in[len('/setname '):].split('|',1); name=name.strip()
+            with _connect() as c:
+                old=c.execute('SELECT name FROM products WHERE id=?',(pid.strip(),)).fetchone()
+                if not old: raise ValueError('ID topilmadi')
+                c.execute('UPDATE products SET name=?,updated_at=CURRENT_TIMESTAMP WHERE id=?',(name[:160],pid.strip()))
+                states=c.execute('SELECT telegram_user_id,cart_json,favorites_json FROM customer_state').fetchall()
+                for uid,cart_raw,fav_raw in states:
+                    try:
+                        cart=json.loads(cart_raw or '{}')
+                        if old[0] in cart: cart[name]=cart.pop(old[0])
+                        fav=[name if x==old[0] else x for x in json.loads(fav_raw or '[]')]
+                        c.execute('UPDATE customer_state SET cart_json=?,favorites_json=?,updated_at=CURRENT_TIMESTAMP WHERE telegram_user_id=?',(json.dumps(cart,ensure_ascii=False),json.dumps(list(dict.fromkeys(fav)),ensure_ascii=False),uid))
+                    except Exception: pass
+            _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':'✅ Mahsulot nomi yangilandi.'}))
+        except Exception: _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':'Format: /setname PRODUCT_ID | Yangi nom'}))
+    elif is_admin and text_in.startswith('/setcategory '):
+        try:
+            pid,category=text_in[len('/setcategory '):].split('|',1); category=category.strip()
+            with _connect() as c:
+                c.execute('UPDATE products SET category=?,updated_at=CURRENT_TIMESTAMP WHERE id=?',(category[:80],pid.strip()))
+                c.execute('INSERT OR IGNORE INTO categories(name) VALUES(?)',(category[:80],))
+            _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':'✅ Kategoriya yangilandi.'}))
+        except Exception: _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':'Format: /setcategory PRODUCT_ID | Kategoriya'}))
+    elif is_admin and text_in.startswith('/setdesc '):
+        try:
+            pid,desc=text_in[len('/setdesc '):].split('|',1)
+            with _connect() as c: c.execute('UPDATE products SET description=?,updated_at=CURRENT_TIMESTAMP WHERE id=?',(desc.strip()[:2000],pid.strip()))
+            _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':'✅ Mahsulot tavsifi yangilandi.'}))
+        except Exception: _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':'Format: /setdesc PRODUCT_ID | Tavsif'}))
+    elif text_in.startswith('/start'):
+        keyboard={'inline_keyboard':[[{'text':'🛍 Katalogni ko‘rish','web_app':{'url':WEBAPP_URL}}],
+            [{'text':'📞 Biz bilan bog‘lanish','url':'https://t.me/Msardor01'}]]}
+        _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':START_TEXT,'reply_markup':keyboard}))
+    return {'ok':True}
+
+class ProfilePayload(BaseModel):
+    name: str = Field(min_length=2, max_length=100)
+    phone: str = Field(min_length=9, max_length=25)
+    address: str = Field(min_length=5, max_length=500)
+    addresses: list[dict] = Field(default_factory=list, max_length=50)
+
+class StatePayload(BaseModel):
+    profile: dict = Field(default_factory=dict)
+    cart: dict = Field(default_factory=dict)
+    favorites: list[str] = Field(default_factory=list, max_length=500)
+
+def authenticated_uid(raw: str):
+    user=verify_init_data(raw)
+    if not user: raise HTTPException(401,'Telegram foydalanuvchisi tasdiqlanmadi. Mini App ichidan qayta kiring.')
+    return str(user.get('id'))
+
+def read_customer_state(uid: str):
+    with _connect() as c:
+        c.row_factory=sqlite3.Row
+        p=c.execute('SELECT profile_json FROM customers WHERE telegram_user_id=?',(uid,)).fetchone()
+        st=c.execute('SELECT cart_json,favorites_json FROM customer_state WHERE telegram_user_id=?',(uid,)).fetchone()
+    return {'profile':json.loads(p['profile_json']) if p else {},
+            'cart':json.loads(st['cart_json']) if st else {},
+            'favorites':json.loads(st['favorites_json']) if st else [],
+            'state_initialized':bool(st)}
+
+@app.get('/api/state')
+def get_state(x_telegram_init_data:str=Header(default='')):
+    return read_customer_state(authenticated_uid(x_telegram_init_data))
+
+@app.put('/api/state')
+def put_state(payload:StatePayload, x_telegram_init_data:str=Header(default='')):
+    uid=authenticated_uid(x_telegram_init_data)
+    # Validate cart quantities and catalog product names on the server.
+    with _connect() as c:
+        names={str(row[0]) for row in c.execute('SELECT name FROM products WHERE active=1').fetchall()}
+    clean_cart={}
+    for name,qty in payload.cart.items():
+        if name not in names: continue
+        try: q=int(qty)
+        except (TypeError,ValueError): continue
+        if 1<=q<=30: clean_cart[name]=q
+    clean_fav=list(dict.fromkeys(x for x in payload.favorites if isinstance(x,str) and x in names))
+    profile_raw=payload.profile if isinstance(payload.profile,dict) else {}
+    profile={k:str(profile_raw.get(k,''))[:500] for k in ('name','phone','address')}
+    profile['addresses']=[{'title':str(a.get('title',''))[:80],'address':str(a.get('address',''))[:500],
+        'latitude':a.get('latitude') if isinstance(a.get('latitude'),(int,float)) else None,
+        'longitude':a.get('longitude') if isinstance(a.get('longitude'),(int,float)) else None}
+        for a in profile_raw.get('addresses',[])[:50] if isinstance(a,dict) and str(a.get('address','')).strip()]
+    with _connect() as c:
+        if any(profile.values()):
+            c.execute('INSERT INTO customers(telegram_user_id,profile_json,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(telegram_user_id) DO UPDATE SET profile_json=excluded.profile_json,updated_at=CURRENT_TIMESTAMP',(uid,json.dumps(profile,ensure_ascii=False)))
+        c.execute('INSERT INTO customer_state(telegram_user_id,cart_json,favorites_json,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(telegram_user_id) DO UPDATE SET cart_json=excluded.cart_json,favorites_json=excluded.favorites_json,updated_at=CURRENT_TIMESTAMP',(uid,json.dumps(clean_cart,ensure_ascii=False),json.dumps(clean_fav,ensure_ascii=False)))
+    return {'ok':True,**read_customer_state(uid)}
+
+@app.put('/api/profile')
+def put_profile(payload:ProfilePayload, x_telegram_init_data:str=Header(default='')):
+    uid=authenticated_uid(x_telegram_init_data)
+    profile=payload.model_dump()
+    profile['addresses']=[{'title':str(a.get('title',''))[:80],'address':str(a.get('address',''))[:500],
+        'latitude':a.get('latitude') if isinstance(a.get('latitude'),(int,float)) else None,
+        'longitude':a.get('longitude') if isinstance(a.get('longitude'),(int,float)) else None}
+        for a in profile.get('addresses',[])[:50] if isinstance(a,dict) and str(a.get('address','')).strip()]
+    with _connect() as c:
+        c.execute('INSERT INTO customers(telegram_user_id,profile_json,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(telegram_user_id) DO UPDATE SET profile_json=excluded.profile_json,updated_at=CURRENT_TIMESTAMP',(uid,json.dumps(profile,ensure_ascii=False)))
+    return {'ok':True,'profile':profile}
+
+@app.post('/api/orders')
+def create_order(order:Order, x_telegram_init_data:str=Header(default='')):
+    user=verify_init_data(x_telegram_init_data)
+    if not user: raise HTTPException(401,'Telegram foydalanuvchisi tasdiqlanmadi. Mini App ichidan qayta kiring.')
+    if _rl_count('order:'+str(user.get('id','')),600)>=5: raise HTTPException(429,'Juda ko‘p buyurtma yuborildi. Birozdan keyin urinib ko‘ring.')
+    if order.delivery_method not in DELIVERY_FEES:
+        raise HTTPException(400,'Yetkazib berish turini tanlang.')
+    if order.payment_method not in ('cash','card_transfer'):
+        raise HTTPException(400,'To‘lov usuli noto‘g‘ri.')
+    shop_cfg=_get_shop_settings()
+    fee=int(shop_cfg.get('delivery_fees',DELIVERY_FEES).get(order.delivery_method,DELIVERY_FEES[order.delivery_method]))
+    with _connect() as c:
+        rows_p=c.execute('SELECT name,price,out_of_stock,stock_managed,stock FROM products WHERE active=1').fetchall()
+        by_name={r[0]:int(r[1] or 0) for r in rows_p}
+        stock_by={r[0]:(bool(r[2]),bool(r[3]),int(r[4] or 0)) for r in rows_p}
+    calc=0
+    safe_items=[]
+    for it in order.items:
+        if it.name not in by_name: raise HTTPException(400,'Katalogda topilmagan mahsulot: '+it.name)
+        price=by_name[it.name]
+        if price<=0: raise HTTPException(400,'Mahsulot narxi hali belgilanmagan: '+it.name)
+        oo,managed,stk=stock_by[it.name]
+        if oo or (managed and stk<it.qty): raise HTTPException(409,'Mahsulot hozir mavjud emas yoki yetarli emas: '+it.name)
+        calc+=price*it.qty
+        safe_items.append({'name':it.name,'qty':it.qty,'price':price})
+    expected_total=calc+fee
+    if expected_total!=order.total: raise HTTPException(400,'Buyurtma summasi mos kelmadi. Sahifani yangilang.')
+    with _connect() as c:
+        dup=c.execute("SELECT id FROM orders WHERE telegram_user_id=? AND total=? AND items_json=? AND created_at>=datetime('now','-90 seconds') ORDER BY id DESC LIMIT 1",(str(user.get('id','')),expected_total,json.dumps(safe_items,ensure_ascii=False))).fetchone()
+    if dup: return {'ok':True,'order_id':dup[0],'message':'Buyurtma qabul qilindi','delivery_fee':fee,'total':expected_total,'duplicate':True}
+    proof_name=''
+    if order.payment_method=='card_transfer':
+        if not order.payment_proof: raise HTTPException(400,'To‘lov skrinshotini biriktiring.')
+        proof_name=_save_proof(order.payment_proof)
+    with _connect() as c:
+        cur=c.execute('''INSERT INTO orders(
+            telegram_user_id,customer_name,phone,address,delivery_time,payment_method,
+            items_json,total,delivery_method,delivery_fee,note,latitude,longitude,payment_status,payment_proof)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+            (str(user.get('id','')),order.customer.name,order.customer.phone,
+             order.customer.address,order.customer.delivery_time,order.payment_method,
+             json.dumps(safe_items,ensure_ascii=False),expected_total,order.delivery_method,
+             fee,order.customer.note,order.customer.latitude,order.customer.longitude,'pending' if proof_name else '',proof_name))
+        oid=cur.lastrowid
+    _rl_add('order:'+str(user.get('id','')))
+    payment_label='💳 Karta orqali — skrinshot biriktirilgan, TASDIQLASH KERAK' if order.payment_method=='card_transfer' else 'Yetkazilganda naqd'
+    coords=(f"\nXarita koordinatasi: {order.customer.latitude}, {order.customer.longitude}"
+            f"\nGoogle Maps: https://www.google.com/maps?q={order.customer.latitude},{order.customer.longitude}"
+            if order.customer.latitude is not None and order.customer.longitude is not None else '')
+    msg=(f'🌿 SORA FLOWERS — YANGI BUYURTMA №{oid}\n\n'+
+         '\n'.join(f"• {x['name']} × {x['qty']} — {x['price']*x['qty']:,} soʻm" for x in safe_items)+
+         f"\n\nMahsulotlar: {calc:,} soʻm\nYetkazib berish ({shop_cfg.get('delivery_labels',DELIVERY_LABELS).get(order.delivery_method,DELIVERY_LABELS[order.delivery_method])}): {fee:,} soʻm"+
+         f"\nJami: {expected_total:,} soʻm\nToʻlov: {payment_label}"+
+         f"\n\nIsm: {order.customer.name}\nTelefon: {order.customer.phone}"+
+         f"\nManzil: {order.customer.address}{coords}"+
+         f"\nYetkazish vaqti: {order.customer.delivery_time or 'Kelishiladi'}"+
+         f"\nIzoh: {order.customer.note or '—'}\nTelegram ID: {user.get('id','')} ")
+    try:
+        _aw(notify_admin(msg))
+    except Exception as exc:
+        raise HTTPException(502, 'Buyurtma bazaga saqlandi, lekin admin guruhiga xabar yuborilmadi. Operator bilan bog‘laning.') from exc
+    if proof_name:
+        try: _aw(notify_admin_photo(PROOF_DIR/proof_name,f'💳 TO‘LOV SKRINSHOTI — Buyurtma №{oid}\n{order.customer.name} · {order.customer.phone}\nSumma: {expected_total:,} soʻm\nTasdiqlash: admin panel → Buyurtmalar'))
+        except Exception as exc: print('Skrinshotni guruhga yuborib bo‘lmadi:',type(exc).__name__)
+    # Cart is intentionally retained until the order is marked delivered.
+    return {'ok':True,'order_id':oid,'message':'Buyurtma qabul qilindi','delivery_fee':fee,'total':expected_total}
+
+@app.get('/api/my-orders')
+def my_orders(x_telegram_init_data:str=Header(default='')):
+    user=verify_init_data(x_telegram_init_data)
+    if not user: raise HTTPException(401,'Telegram foydalanuvchisi tasdiqlanmadi. Mini App ichidan qayta kiring.')
+    uid=str(user.get('id',''))
+    with _connect() as c:
+        c.row_factory=sqlite3.Row
+        rows=c.execute('SELECT id, created_at, items_json, total, status FROM orders WHERE telegram_user_id=? ORDER BY id DESC LIMIT 100',(uid,)).fetchall()
+    return [{'id':r['id'],'created_at':r['created_at'],'items':json.loads(r['items_json'] or '[]'),'total':r['total'],'status':r['status']} for r in rows]
+
+@app.get('/api/admin/orders')
+def list_orders(x_admin_key:str=Header(default='')):
+    _admin_guard(x_admin_key,'orders')
+    with _connect() as c:
+        c.row_factory=sqlite3.Row
+        rows=c.execute('SELECT * FROM orders ORDER BY id DESC LIMIT 300').fetchall()
+    return [dict(r) for r in rows]
+
+
+# ===== SORA FLOWERS CENTRAL ADMIN API =====
+ADMIN_ROLES={
+ 'owner': {'*'},
+ 'administrator': {'dashboard','products','categories','orders','inventory','customers','reports','gift_cards','settings'},
+ 'manager': {'dashboard','products','categories','orders','inventory','customers','reports'},
+ 'operator': {'dashboard','orders','customers'}
+}
+def _admin_token(payload:dict):
+    secret=(os.getenv('ADMIN_API_KEY','') or BOT_TOKEN).encode()
+    if not secret: raise HTTPException(503,'Admin autentifikatsiyasi sozlanmagan.')
+    raw=base64.urlsafe_b64encode(json.dumps(payload,separators=(',',':')).encode()).decode().rstrip('=')
+    sig=hmac.new(secret,raw.encode(),hashlib.sha256).hexdigest()
+    return raw+'.'+sig
+
+def _decode_admin_token(token:str):
+    try:
+        raw,sig=token.rsplit('.',1)
+        secret=(os.getenv('ADMIN_API_KEY','') or BOT_TOKEN).encode()
+        expected=hmac.new(secret,raw.encode(),hashlib.sha256).hexdigest()
+        if not secret or not hmac.compare_digest(expected,sig): return None
+        data=json.loads(base64.urlsafe_b64decode(raw+'='*((4-len(raw)%4)%4)))
+        if int(data.get('exp',0))<int(time.time()): return None
+        return data
+    except Exception: return None
+
+def _admin_guard(x_admin_key:str, permission:str='dashboard'):
+    expected=os.getenv('ADMIN_API_KEY','')
+    if expected and x_admin_key and hmac.compare_digest(expected.encode(),x_admin_key.encode()):
+        return {'username':'owner','role':'owner'}
+    admin=_decode_admin_token(x_admin_key) if x_admin_key else None
+    if not admin: raise HTTPException(403,'Admin sessiyasi noto‘g‘ri yoki muddati tugagan.')
+    role=admin.get('role','operator')
+    allowed=ADMIN_ROLES.get(role,set())
+    if '*' not in allowed and permission not in allowed:
+        raise HTTPException(403,'Bu amal uchun ruxsatingiz yo‘q.')
+    return {'username':admin.get('username','admin'),'role':role}
+
+class AdminLogin(BaseModel):
+    username:str=Field(min_length=1,max_length=80)
+    password:str=Field(min_length=1,max_length=200)
+
+@app.post('/api/admin/login')
+def admin_login(payload:AdminLogin, request:Request):
+    ip=_client_ip(request)
+    if _rl_count('login:'+ip,600)>=8: raise HTTPException(429,'Juda ko‘p urinish. 10 daqiqadan keyin qayta urinib ko‘ring.')
+    env_user=os.getenv('ADMIN_USERNAME','owner')
+    env_pass=os.getenv('ADMIN_PASSWORD') or os.getenv('ADMIN_API_KEY','')
+    role=None
+    if env_pass and payload.username==env_user and hmac.compare_digest(env_pass.encode(),payload.password.encode()):
+        role='owner'
+    else:
+        with _connect() as c:
+            row=c.execute('SELECT password_hash,role,active FROM admin_users WHERE username=?',(payload.username,)).fetchone()
+        if row and row[2]:
+            try:
+                salt,digest=row[0].split(':',1)
+                check=hashlib.pbkdf2_hmac('sha256',payload.password.encode(),salt.encode(),240000).hex()
+                if hmac.compare_digest(check,digest): role=row[1]
+            except Exception: pass
+    if not role:
+        _rl_add('login:'+ip)
+        raise HTTPException(401,'Login yoki parol noto‘g‘ri.')
+    token=_admin_token({'username':payload.username,'role':role,'exp':int(time.time())+12*3600})
+    return {'ok':True,'token':token,'role':role,'username':payload.username,'expires_in':43200}
+def _rowdict(row):
+    return dict(row) if row else None
+def _products(include_img=False, active_only=False):
+    with _connect() as c:
+        c.row_factory=sqlite3.Row
+        q='SELECT * FROM products'+(' WHERE active=1' if active_only else '')+' ORDER BY name'
+        rows=c.execute(q).fetchall()
+    out=[]
+    for row in rows:
+        d=dict(row)
+        if not include_img and not d.get('image_custom'): d.pop('img',None)
+        d['out']=bool(d.get('out_of_stock')) or (bool(d.get('stock_managed')) and int(d.get('stock') or 0)==0)
+        d['cat']=d.get('category','')
+        d['desc']=d.get('description','')
+        d['wt']=d.get('wt') or ''
+        d['tp']=d.get('tp') or ''
+        d['lt']=int(d.get('lt') or 0)
+        d['df']=int(d.get('df') or 0)
+        d['tx']=bool(d.get('tx',0))
+        d['light_text']=d.get('light_text') or ''
+        d['tox_text']=d.get('tox_text') or ''
+        out.append(d)
+    return out
+
+@app.get('/api/products')
+def public_products():
+    return {'items':[{k:v for k,v in d.items() if k not in ('stock','low_stock_threshold','stock_managed')} for d in _products(False,True)]}
+
+@app.get('/api/categories')
+def public_categories():
+    with _connect() as c:
+        rows=c.execute('SELECT name FROM categories WHERE active=1 ORDER BY sort_order,name').fetchall()
+    return {'items':[r[0] for r in rows]}
+
+@app.get('/api/shop-settings')
+def public_shop_settings():
+    cfg=_get_shop_settings()
+    return {'delivery_fees':cfg.get('delivery_fees',DELIVERY_FEES),
+            'delivery_labels':cfg.get('delivery_labels',DELIVERY_LABELS),
+            'delivery_area':cfg.get('delivery_area','Toshkent shahri'),
+            'payment_card':cfg.get('payment_card',PAYMENT_CARD_DEFAULT)}
+
+@app.get('/api/admin/dashboard')
+def admin_dashboard(x_admin_key:str=Header(default='')):
+    _admin_guard(x_admin_key,'dashboard')
+    with _connect() as c:
+        total_orders=c.execute('SELECT COUNT(*) FROM orders').fetchone()[0]
+        new_orders=c.execute("SELECT COUNT(*) FROM orders WHERE status IN ('new','Yangi')").fetchone()[0]
+        revenue=c.execute("SELECT COALESCE(SUM(total),0) FROM orders WHERE status NOT IN ('Bekor qilindi','cancelled')").fetchone()[0]
+        customers=c.execute('SELECT COUNT(*) FROM customers').fetchone()[0]
+        products=c.execute('SELECT COUNT(*) FROM products WHERE active=1').fetchone()[0]
+        low_stock=c.execute('SELECT COUNT(*) FROM products WHERE active=1 AND stock_managed=1 AND stock<=low_stock_threshold').fetchone()[0]
+    with _connect() as c:
+        c.row_factory=sqlite3.Row
+        pending=c.execute("SELECT COUNT(*) FROM orders WHERE payment_status='pending'").fetchone()[0]
+        days=c.execute("SELECT date(created_at,'+5 hours') d,COUNT(*) n,COALESCE(SUM(CASE WHEN status NOT IN ('Bekor qilindi','cancelled') THEN total END),0) s FROM orders WHERE created_at>=datetime('now','-8 days') GROUP BY d ORDER BY d").fetchall()
+        recent=[dict(r) for r in c.execute('SELECT id,created_at,customer_name,total,status,payment_method,payment_status FROM orders ORDER BY id DESC LIMIT 6')]
+        low_items=[dict(r) for r in c.execute('SELECT id,name,stock,low_stock_threshold FROM products WHERE active=1 AND stock_managed=1 AND stock<=low_stock_threshold ORDER BY stock LIMIT 8')]
+        counts=[dict(r) for r in c.execute('SELECT status,COUNT(*) count FROM orders GROUP BY status')]
+    return {'total_orders':total_orders,'new_orders':new_orders,'order_value':revenue,'customers':customers,'products':products,'low_stock':low_stock,
+            'pending_payments':pending,'weekly':[{'date':r['d'],'orders':r['n'],'revenue':r['s']} for r in days],
+            'recent_orders':recent,'low_stock_items':low_items,'status_counts':counts}
+
+@app.get('/api/admin/products')
+def admin_products(x_admin_key:str=Header(default='')):
+    _admin_guard(x_admin_key,'products')
+    return {'items':_products(True,False)}
+
+@app.post('/api/admin/products')
+def admin_create_product(payload:dict,x_admin_key:str=Header(default='')):
+    _admin_guard(x_admin_key,'products')
+    name=str(payload.get('name','')).strip()
+    if not name or len(name)>160: raise HTTPException(400,'Mahsulot nomi noto‘g‘ri.')
+    try: price=int(payload.get('price',0)); stock=int(payload.get('stock',0)); threshold=int(payload.get('low_stock_threshold',3))
+    except Exception: raise HTTPException(400,'Narx va qoldiq son bo‘lishi kerak.')
+    if price<0 or stock<0 or threshold<0: raise HTTPException(400,'Manfiy qiymat kiritish mumkin emas.')
+    category=str(payload.get('category','')).strip()[:80]
+    img=str(payload.get('img',''))
+    if len(img)>8_000_000: raise HTTPException(413,'Rasm hajmi juda katta.')
+    if img and not img.startswith('data:image/'): raise HTTPException(400,'Faqat rasm fayli yuklash mumkin.')
+    if img: img=_img_to_file(img)
+    pid=product_key(name)
+    try:
+        with _connect() as c:
+            wt=str(payload.get('wt','')).strip()[:80]
+            tp=str(payload.get('tp','')).strip()[:80]
+            lt=int(payload.get('lt') or 0); df=int(payload.get('df') or 0); tx=int(bool(payload.get('tx',False)))
+            if lt not in range(0,6) or df not in range(0,4): raise HTTPException(400,'Yorug‘lik yoki parvarish darajasi noto‘g‘ri.')
+            c.execute('INSERT INTO products(id,name,source_name,size,price,img,out_of_stock,category,description,stock,low_stock_threshold,active,image_custom,stock_managed,wt,tp,lt,df,tx) VALUES(?,?,?,?,?,?,?,?,?,?,?,1,?,1,?,?,?,?,?)',
+                (pid,name,name,str(payload.get('size',''))[:80],price,img,int(stock<=0),category,str(payload.get('description',''))[:2000],stock,threshold,int(bool(img)),wt,tp,lt,df,tx))
+            if category: c.execute('INSERT OR IGNORE INTO categories(name) VALUES(?)',(category,))
+            c.execute('UPDATE products SET name_ru=?,name_en=?,description_ru=?,description_en=? WHERE id=?',(str(payload.get('name_ru','') or '').strip()[:160],str(payload.get('name_en','') or '').strip()[:160],str(payload.get('description_ru','') or '').strip()[:2000],str(payload.get('description_en','') or '').strip()[:2000],pid))
+    except sqlite3.IntegrityError: raise HTTPException(409,'Bu nomdagi mahsulot mavjud.')
+    return {'ok':True,'id':pid}
+
+@app.put('/api/admin/products/{product_id}')
+def admin_update_product(product_id:str,payload:dict,x_admin_key:str=Header(default='')):
+    _admin_guard(x_admin_key,'products')
+    allowed={'name','size','price','img','category','description','stock','low_stock_threshold','active','out_of_stock','wt','tp','lt','df','tx','name_ru','name_en','description_ru','description_en'}
+    data={k:v for k,v in payload.items() if k in allowed}
+    if not data: raise HTTPException(400,'Yangilash uchun ma’lumot berilmadi.')
+    if 'name' in data and (not str(data['name']).strip() or len(str(data['name']))>160): raise HTTPException(400,'Mahsulot nomi noto‘g‘ri.')
+    if 'price' in data:
+        try: data['price']=int(data['price'])
+        except Exception: raise HTTPException(400,'Narx son bo‘lishi kerak.')
+        if data['price']<0: raise HTTPException(400,'Narx manfiy bo‘lishi mumkin emas.')
+    if 'stock' in data:
+        try: data['stock']=int(data['stock'])
+        except Exception: raise HTTPException(400,'Qoldiq son bo‘lishi kerak.')
+    if 'img' in data and data['img'] and not str(data['img']).startswith('data:image/'): raise HTTPException(400,'Faqat rasm fayli yuklash mumkin.')
+    if 'stock' in data and int(data['stock'])<0: raise HTTPException(400,'Qoldiq manfiy bo‘lishi mumkin emas.')
+    if 'img' in data and len(str(data['img']))>8_000_000: raise HTTPException(413,'Rasm hajmi juda katta.')
+    if data.get('img'): data['img']=_img_to_file(str(data['img']))
+    if 'category' in data:
+        data['category']=str(data['category'])[:80]
+    if 'wt' in data: data['wt']=str(data['wt'] or '').strip()[:80]
+    if 'tp' in data: data['tp']=str(data['tp'] or '').strip()[:80]
+    for key,upper in (('lt',5),('df',3)):
+        if key in data:
+            try: data[key]=int(data[key] or 0)
+            except Exception: raise HTTPException(400,'Parvarish ko‘rsatkichlari son bo‘lishi kerak.')
+            if data[key]<0 or data[key]>upper: raise HTTPException(400,'Yorug‘lik yoki parvarish darajasi noto‘g‘ri.')
+    if 'tx' in data: data['tx']=int(bool(data['tx']))
+    for _k in ('name_ru','name_en'):
+        if _k in data: data[_k]=str(data[_k] or '').strip()[:160]
+    for _k in ('description_ru','description_en'):
+        if _k in data: data[_k]=str(data[_k] or '').strip()[:2000]
+    old_name=None
+    if 'name' in data:
+        with _connect() as c:
+            row=c.execute('SELECT name FROM products WHERE id=?',(product_id,)).fetchone()
+            old_name=row[0] if row else None
+    if 'img' in data: data['image_custom']=1
+    if 'stock' in data:
+        data['stock_managed']=1
+        data['out_of_stock']=int(int(data['stock'])==0)
+    cols=list(data)
+    vals=[int(data[k]) if k in ('price','stock','low_stock_threshold','active','out_of_stock','image_custom','stock_managed','lt','df','tx') else str(data[k]) for k in cols]
+    sets=','.join(f'{k}=?' for k in cols)
+    try:
+        with _connect() as c:
+            cur=c.execute(f'UPDATE products SET {sets},updated_at=CURRENT_TIMESTAMP WHERE id=?',(*vals,product_id))
+            if cur.rowcount==0: raise HTTPException(404,'Mahsulot topilmadi.')
