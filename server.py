@@ -4,6 +4,7 @@ from pathlib import Path
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse as _FileResponse
 from pydantic import BaseModel, Field
 from dotenv import load_dotenv
 import httpx
@@ -96,6 +97,23 @@ def _migrate_data_images():
                 except Exception as e: print('img migrate skip',pid,type(e).__name__)
     except Exception as e: print('img migrate failed',type(e).__name__)
 
+# ---- v8: to'lov skrinshotlari (ochiq papkada EMAS, faqat admin token bilan ochiladi) ----
+PROOF_DIR=DB.parent/'proofs'; PROOF_DIR.mkdir(parents=True,exist_ok=True)
+_PROOF_RE=re.compile(r'^data:image/(png|jpeg|jpg|webp);base64,(.+)$',re.S)
+def _save_proof(data_uri):
+    m=_PROOF_RE.match(str(data_uri))
+    if not m: raise HTTPException(400,'To‘lov skrinshoti PNG, JPG yoki WEBP rasm bo‘lishi kerak.')
+    try: raw=base64.b64decode(m.group(2),validate=True)
+    except Exception: raise HTTPException(400,'Skrinshot buzilgan.')
+    if len(raw)<1000 or len(raw)>7*1024*1024: raise HTTPException(413,'Skrinshot hajmi noto‘g‘ri (7 MB gacha).')
+    if raw[:3]==b'\xff\xd8\xff': ext='jpg'
+    elif raw[:8]==b'\x89PNG\r\n\x1a\n': ext='png'
+    elif raw[:4]==b'RIFF' and raw[8:12]==b'WEBP': ext='webp'
+    else: raise HTTPException(400,'Skrinshot rasm formatida emas.')
+    name=secrets.token_hex(12)+'.'+ext
+    (PROOF_DIR/name).write_bytes(raw)
+    return name
+
 # ---- v7.1: DB bilan ishlaydigan handlerlar threadpool'da, Telegram so'rovlari asosiy loop'da ----
 _LOOP=None
 def _aw(coro):
@@ -124,8 +142,11 @@ class Order(BaseModel):
     payment_method:str=Field(default='cash',max_length=30)
     items:list[Item]=Field(min_length=1,max_length=30)
     total:int=Field(ge=0,le=1000000000)
+    payment_proof:str=Field(default='',max_length=9000000)
 
 DELIVERY_FEES={'standard':20000,'express':30000,'bts':43750}
+# Karta rekvizitlari: Render'da CARD_NUMBER / CARD_HOLDER bilan almashtirish yoki admin paneldagi Sozlamalardan o'zgartirish mumkin
+PAYMENT_CARD_DEFAULT={'number':os.getenv('CARD_NUMBER','9860 0201 1013 4457'),'holder':os.getenv('CARD_HOLDER','Murodjonov Sardor')}
 DELIVERY_LABELS={'standard':'Standard','express':'Tezkor','bts':'BTS pochta'}
 
 def init_db():
@@ -144,6 +165,8 @@ def init_db():
             'note':"ALTER TABLE orders ADD COLUMN note TEXT DEFAULT ''",
             'latitude':"ALTER TABLE orders ADD COLUMN latitude REAL",
             'longitude':"ALTER TABLE orders ADD COLUMN longitude REAL",
+            'payment_status':"ALTER TABLE orders ADD COLUMN payment_status TEXT DEFAULT ''",
+            'payment_proof':"ALTER TABLE orders ADD COLUMN payment_proof TEXT DEFAULT ''",
         }
         for col,sql in migrations.items():
             if col not in existing:c.execute(sql)
@@ -169,6 +192,10 @@ def init_db():
             'tx':"ALTER TABLE products ADD COLUMN tx INTEGER NOT NULL DEFAULT 0",
             'light_text':"ALTER TABLE products ADD COLUMN light_text TEXT DEFAULT ''",
             'tox_text':"ALTER TABLE products ADD COLUMN tox_text TEXT DEFAULT ''",
+            'name_ru':"ALTER TABLE products ADD COLUMN name_ru TEXT DEFAULT ''",
+            'name_en':"ALTER TABLE products ADD COLUMN name_en TEXT DEFAULT ''",
+            'description_ru':"ALTER TABLE products ADD COLUMN description_ru TEXT DEFAULT ''",
+            'description_en':"ALTER TABLE products ADD COLUMN description_en TEXT DEFAULT ''",
         }
         for col,sql in product_migrations.items():
             if col not in product_columns:
@@ -315,6 +342,19 @@ async def notify_admin(text):
             raise RuntimeError(data.get('description', 'Telegram xabar yuborilmadi'))
         return data.get('result')
 
+
+async def notify_admin_photo(path,caption):
+    if not BOT_TOKEN or not ADMIN_CHAT_ID:
+        raise RuntimeError('BOT_TOKEN yoki ADMIN_CHAT_ID sozlanmagan')
+    data=Path(path).read_bytes()
+    ext=Path(path).suffix.lower().lstrip('.')
+    mime={'jpg':'image/jpeg','png':'image/png','webp':'image/webp'}.get(ext,'image/jpeg')
+    async with httpx.AsyncClient(timeout=30) as client:
+        r=await client.post(f'https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto',data={'chat_id':ADMIN_CHAT_ID,'caption':caption[:1000]},files={'photo':('payment.'+ext,data,mime)})
+        r.raise_for_status()
+        j=r.json()
+        if not j.get('ok'): raise RuntimeError(j.get('description','Rasm yuborilmadi'))
+        return j.get('result')
 
 def _telegram_webhook_url():
     # Render automatically exposes RENDER_EXTERNAL_URL. WEBHOOK_URL can
@@ -679,18 +719,22 @@ def create_order(order:Order, x_telegram_init_data:str=Header(default='')):
     with _connect() as c:
         dup=c.execute("SELECT id FROM orders WHERE telegram_user_id=? AND total=? AND items_json=? AND created_at>=datetime('now','-90 seconds') ORDER BY id DESC LIMIT 1",(str(user.get('id','')),expected_total,json.dumps(safe_items,ensure_ascii=False))).fetchone()
     if dup: return {'ok':True,'order_id':dup[0],'message':'Buyurtma qabul qilindi','delivery_fee':fee,'total':expected_total,'duplicate':True}
+    proof_name=''
+    if order.payment_method=='card_transfer':
+        if not order.payment_proof: raise HTTPException(400,'To‘lov skrinshotini biriktiring.')
+        proof_name=_save_proof(order.payment_proof)
     with _connect() as c:
         cur=c.execute('''INSERT INTO orders(
             telegram_user_id,customer_name,phone,address,delivery_time,payment_method,
-            items_json,total,delivery_method,delivery_fee,note,latitude,longitude)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+            items_json,total,delivery_method,delivery_fee,note,latitude,longitude,payment_status,payment_proof)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
             (str(user.get('id','')),order.customer.name,order.customer.phone,
              order.customer.address,order.customer.delivery_time,order.payment_method,
              json.dumps(safe_items,ensure_ascii=False),expected_total,order.delivery_method,
-             fee,order.customer.note,order.customer.latitude,order.customer.longitude))
+             fee,order.customer.note,order.customer.latitude,order.customer.longitude,'pending' if proof_name else '',proof_name))
         oid=cur.lastrowid
     _rl_add('order:'+str(user.get('id','')))
-    payment_label='Karta o‘tkazmasi (operator tasdiqlaydi)' if order.payment_method=='card_transfer' else 'Yetkazilganda naqd'
+    payment_label='💳 Karta orqali — skrinshot biriktirilgan, TASDIQLASH KERAK' if order.payment_method=='card_transfer' else 'Yetkazilganda naqd'
     coords=(f"\nXarita koordinatasi: {order.customer.latitude}, {order.customer.longitude}"
             f"\nGoogle Maps: https://www.google.com/maps?q={order.customer.latitude},{order.customer.longitude}"
             if order.customer.latitude is not None and order.customer.longitude is not None else '')
@@ -706,6 +750,9 @@ def create_order(order:Order, x_telegram_init_data:str=Header(default='')):
         _aw(notify_admin(msg))
     except Exception as exc:
         raise HTTPException(502, 'Buyurtma bazaga saqlandi, lekin admin guruhiga xabar yuborilmadi. Operator bilan bog‘laning.') from exc
+    if proof_name:
+        try: _aw(notify_admin_photo(PROOF_DIR/proof_name,f'💳 TO‘LOV SKRINSHOTI — Buyurtma №{oid}\n{order.customer.name} · {order.customer.phone}\nSumma: {expected_total:,} soʻm\nTasdiqlash: admin panel → Buyurtmalar'))
+        except Exception as exc: print('Skrinshotni guruhga yuborib bo‘lmadi:',type(exc).__name__)
     # Cart is intentionally retained until the order is marked delivered.
     return {'ok':True,'order_id':oid,'message':'Buyurtma qabul qilindi','delivery_fee':fee,'total':expected_total}
 
@@ -831,7 +878,8 @@ def public_shop_settings():
     cfg=_get_shop_settings()
     return {'delivery_fees':cfg.get('delivery_fees',DELIVERY_FEES),
             'delivery_labels':cfg.get('delivery_labels',DELIVERY_LABELS),
-            'delivery_area':cfg.get('delivery_area','Toshkent shahri')}
+            'delivery_area':cfg.get('delivery_area','Toshkent shahri'),
+            'payment_card':cfg.get('payment_card',PAYMENT_CARD_DEFAULT)}
 
 @app.get('/api/admin/dashboard')
 def admin_dashboard(x_admin_key:str=Header(default='')):
@@ -843,7 +891,16 @@ def admin_dashboard(x_admin_key:str=Header(default='')):
         customers=c.execute('SELECT COUNT(*) FROM customers').fetchone()[0]
         products=c.execute('SELECT COUNT(*) FROM products WHERE active=1').fetchone()[0]
         low_stock=c.execute('SELECT COUNT(*) FROM products WHERE active=1 AND stock_managed=1 AND stock<=low_stock_threshold').fetchone()[0]
-    return {'total_orders':total_orders,'new_orders':new_orders,'order_value':revenue,'customers':customers,'products':products,'low_stock':low_stock}
+    with _connect() as c:
+        c.row_factory=sqlite3.Row
+        pending=c.execute("SELECT COUNT(*) FROM orders WHERE payment_status='pending'").fetchone()[0]
+        days=c.execute("SELECT date(created_at,'+5 hours') d,COUNT(*) n,COALESCE(SUM(CASE WHEN status NOT IN ('Bekor qilindi','cancelled') THEN total END),0) s FROM orders WHERE created_at>=datetime('now','-8 days') GROUP BY d ORDER BY d").fetchall()
+        recent=[dict(r) for r in c.execute('SELECT id,created_at,customer_name,total,status,payment_method,payment_status FROM orders ORDER BY id DESC LIMIT 6')]
+        low_items=[dict(r) for r in c.execute('SELECT id,name,stock,low_stock_threshold FROM products WHERE active=1 AND stock_managed=1 AND stock<=low_stock_threshold ORDER BY stock LIMIT 8')]
+        counts=[dict(r) for r in c.execute('SELECT status,COUNT(*) count FROM orders GROUP BY status')]
+    return {'total_orders':total_orders,'new_orders':new_orders,'order_value':revenue,'customers':customers,'products':products,'low_stock':low_stock,
+            'pending_payments':pending,'weekly':[{'date':r['d'],'orders':r['n'],'revenue':r['s']} for r in days],
+            'recent_orders':recent,'low_stock_items':low_items,'status_counts':counts}
 
 @app.get('/api/admin/products')
 def admin_products(x_admin_key:str=Header(default='')):
@@ -873,13 +930,14 @@ def admin_create_product(payload:dict,x_admin_key:str=Header(default='')):
             c.execute('INSERT INTO products(id,name,source_name,size,price,img,out_of_stock,category,description,stock,low_stock_threshold,active,image_custom,stock_managed,wt,tp,lt,df,tx) VALUES(?,?,?,?,?,?,?,?,?,?,?,1,?,1,?,?,?,?,?)',
                 (pid,name,name,str(payload.get('size',''))[:80],price,img,int(stock<=0),category,str(payload.get('description',''))[:2000],stock,threshold,int(bool(img)),wt,tp,lt,df,tx))
             if category: c.execute('INSERT OR IGNORE INTO categories(name) VALUES(?)',(category,))
+            c.execute('UPDATE products SET name_ru=?,name_en=?,description_ru=?,description_en=? WHERE id=?',(str(payload.get('name_ru','') or '').strip()[:160],str(payload.get('name_en','') or '').strip()[:160],str(payload.get('description_ru','') or '').strip()[:2000],str(payload.get('description_en','') or '').strip()[:2000],pid))
     except sqlite3.IntegrityError: raise HTTPException(409,'Bu nomdagi mahsulot mavjud.')
     return {'ok':True,'id':pid}
 
 @app.put('/api/admin/products/{product_id}')
 def admin_update_product(product_id:str,payload:dict,x_admin_key:str=Header(default='')):
     _admin_guard(x_admin_key,'products')
-    allowed={'name','size','price','img','category','description','stock','low_stock_threshold','active','out_of_stock','wt','tp','lt','df','tx'}
+    allowed={'name','size','price','img','category','description','stock','low_stock_threshold','active','out_of_stock','wt','tp','lt','df','tx','name_ru','name_en','description_ru','description_en'}
     data={k:v for k,v in payload.items() if k in allowed}
     if not data: raise HTTPException(400,'Yangilash uchun ma’lumot berilmadi.')
     if 'name' in data and (not str(data['name']).strip() or len(str(data['name']))>160): raise HTTPException(400,'Mahsulot nomi noto‘g‘ri.')
@@ -904,6 +962,10 @@ def admin_update_product(product_id:str,payload:dict,x_admin_key:str=Header(defa
             except Exception: raise HTTPException(400,'Parvarish ko‘rsatkichlari son bo‘lishi kerak.')
             if data[key]<0 or data[key]>upper: raise HTTPException(400,'Yorug‘lik yoki parvarish darajasi noto‘g‘ri.')
     if 'tx' in data: data['tx']=int(bool(data['tx']))
+    for _k in ('name_ru','name_en'):
+        if _k in data: data[_k]=str(data[_k] or '').strip()[:160]
+    for _k in ('description_ru','description_en'):
+        if _k in data: data[_k]=str(data[_k] or '').strip()[:2000]
     old_name=None
     if 'name' in data:
         with _connect() as c:
@@ -1024,6 +1086,31 @@ def admin_order_status(order_id:int,payload:dict,x_admin_key:str=Header(default=
     status=str(payload.get('status','')).strip()
     return _set_order_status(order_id,status)
 
+@app.get('/api/admin/proof/{name}')
+def admin_proof(name:str,x_admin_key:str=Header(default='')):
+    _admin_guard(x_admin_key,'orders')
+    if not re.fullmatch(r'[0-9a-f]{24}\.(jpg|png|webp)',name): raise HTTPException(404,'Topilmadi.')
+    path=PROOF_DIR/name
+    if not path.is_file(): raise HTTPException(404,'Topilmadi.')
+    return _FileResponse(path,headers={'Cache-Control':'private, no-store'})
+
+@app.put('/api/admin/orders/{order_id}/payment')
+def admin_order_payment(order_id:int,payload:dict,x_admin_key:str=Header(default='')):
+    _admin_guard(x_admin_key,'orders')
+    status=str(payload.get('status','')).strip()
+    if status not in ('pending','confirmed','rejected'): raise HTTPException(400,'To‘lov statusi noto‘g‘ri.')
+    with _connect() as c:
+        row=c.execute('SELECT telegram_user_id,payment_method FROM orders WHERE id=?',(order_id,)).fetchone()
+        if not row: raise HTTPException(404,'Buyurtma topilmadi.')
+        if row[1]!='card_transfer': raise HTTPException(400,'Bu buyurtma karta orqali to‘lanmagan.')
+        c.execute('UPDATE orders SET payment_status=? WHERE id=?',(status,order_id))
+    texts={'confirmed':f'✅ Buyurtma №{order_id}: to‘lovingiz tasdiqlandi. Rahmat! / Оплата подтверждена. Спасибо! / Payment confirmed. Thank you!',
+           'rejected':f'⚠️ Buyurtma №{order_id}: to‘lov tasdiqlanmadi. Operator siz bilan bog‘lanadi. / Оплата не подтверждена, оператор свяжется с вами. / Payment not confirmed, our operator will contact you.'}
+    if status in texts and row[0]:
+        try: _aw(telegram_call('sendMessage',{'chat_id':row[0],'text':texts[status]}))
+        except Exception as exc: print('Mijozga xabar yuborilmadi:',type(exc).__name__)
+    return {'ok':True,'payment_status':status}
+
 @app.get('/api/admin/inventory')
 def admin_inventory(x_admin_key:str=Header(default='')):
     _admin_guard(x_admin_key,'inventory')
@@ -1133,7 +1220,7 @@ def update_admin_user(user_id:int,payload:dict,x_admin_key:str=Header(default=''
     return {'ok':True}
 
 def _get_shop_settings():
-    defaults={'delivery_fees':DELIVERY_FEES,'delivery_labels':DELIVERY_LABELS,'delivery_area':'Toshkent shahri'}
+    defaults={'delivery_fees':DELIVERY_FEES,'delivery_labels':DELIVERY_LABELS,'delivery_area':'Toshkent shahri','payment_card':PAYMENT_CARD_DEFAULT}
     try:
         with _connect() as c:
             rows=c.execute('SELECT setting_key,setting_value FROM shop_settings').fetchall()
@@ -1157,7 +1244,14 @@ def update_admin_settings(payload:dict,x_admin_key:str=Header(default='')):
         raise HTTPException(400,'Yetkazib berish narxlari noto‘g‘ri.')
     labels=payload.get('delivery_labels',current['delivery_labels'])
     area=str(payload.get('delivery_area',current['delivery_area']))[:120]
-    values={'delivery_fees':fees,'delivery_labels':labels,'delivery_area':area}
+    card=payload.get('payment_card',current.get('payment_card',PAYMENT_CARD_DEFAULT))
+    if not isinstance(card,dict): raise HTTPException(400,'Karta ma’lumoti noto‘g‘ri.')
+    digits=re.sub(r'\D','',str(card.get('number','')))
+    holder=str(card.get('holder','')).strip()[:60]
+    if not (12<=len(digits)<=19): raise HTTPException(400,'Karta raqami 12–19 ta raqamdan iborat bo‘lishi kerak.')
+    if len(holder)<2: raise HTTPException(400,'Karta egasining ism-familiyasini kiriting.')
+    card={'number':' '.join(digits[i:i+4] for i in range(0,len(digits),4)),'holder':holder}
+    values={'delivery_fees':fees,'delivery_labels':labels,'delivery_area':area,'payment_card':card}
     with _connect() as c:
         for key,value in values.items():
             c.execute('INSERT INTO shop_settings(setting_key,setting_value) VALUES(?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value',(key,json.dumps(value,ensure_ascii=False)))

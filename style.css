@@ -337,3 +337,38 @@ body{background:radial-gradient(70% 34% at 100% 0%,rgba(246,200,180,.7),transpar
 .sf-fly img{display:block;width:56px;height:56px;border-radius:50%;object-fit:cover;border:3px solid #fff;box-shadow:0 10px 24px rgba(0,0,0,.28)}
 .sf-chute{position:absolute;left:-12px;bottom:48px;width:80px;height:auto;transform-origin:50% 100%}
 .sf-petal{position:fixed;left:0;top:0;width:9px;height:9px;border-radius:60% 0 60% 0;background:#f0a1b5;z-index:61;pointer-events:none}
+
+/* ===== SORA v8: til, ob-havo, karta to'lovi ===== */
+header .top2{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.sf-tools{display:flex;align-items:center;gap:8px;position:relative;flex:none}
+.sf-lang{display:flex;background:rgba(255,255,255,.85);border:1px solid rgba(185,74,104,.18);border-radius:99px;padding:3px;box-shadow:0 4px 14px rgba(185,74,104,.10)}
+.sf-lang button{border:0;background:transparent;color:#7A6B70;font:700 11px/1 var(--sa,inherit);padding:7px 9px;border-radius:99px;cursor:pointer;transition:background .2s,color .2s}
+.sf-lang button.on{background:#B94A68;color:#fff}
+.sf-wx{display:flex;align-items:center;gap:5px;border:1px solid rgba(185,74,104,.18);background:rgba(255,255,255,.85);border-radius:99px;padding:6px 10px;font:700 12px/1 var(--sa,inherit);color:#2b2326;cursor:pointer;box-shadow:0 4px 14px rgba(185,74,104,.10)}
+.sf-wx-i{font-size:15px;line-height:1}
+.sf-wx-pop{position:absolute;right:0;top:calc(100% + 8px);width:min(280px,78vw);background:#fff;color:#2b2326;border-radius:16px;padding:12px 14px;font:500 13px/1.45 var(--sa,inherit);box-shadow:0 14px 34px rgba(0,0,0,.18);z-index:30}
+.sf-wx-pop[hidden]{display:none}
+.sf-lang-row{display:flex;align-items:center;justify-content:space-between;margin:0 0 14px;font-weight:600}
+.sf-paycard{margin:12px 0;padding:16px;border-radius:20px;color:#fff;background:linear-gradient(135deg,#B94A68 0%,#E58B69 100%);box-shadow:0 12px 28px rgba(185,74,104,.28)}
+.sf-pc-top{display:flex;justify-content:space-between;align-items:center;font-size:12px;opacity:.9;letter-spacing:.04em;text-transform:uppercase}
+.sf-pc-num{font:700 22px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.06em;margin:12px 0 14px;word-spacing:.15em}
+.sf-pc-row{display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
+.sf-pc-row small{display:block;font-size:11px;opacity:.85;margin-bottom:2px}
+.sf-pc-row b{font-size:15px}
+.sf-copy{border:0;background:rgba(255,255,255,.22);color:#fff;font:700 12px/1 var(--sa,inherit);padding:9px 13px;border-radius:99px;cursor:pointer;backdrop-filter:blur(6px)}
+.sf-pay-sum{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-radius:14px;background:rgba(185,74,104,.08);margin-bottom:10px}
+.sf-pay-sum b{font-size:17px;color:#B94A68}
+.sf-steps{margin:8px 0 12px;padding-left:20px;font-size:13px;line-height:1.5;color:#6b5d62}
+.sf-upload{display:flex;align-items:center;justify-content:center;padding:15px;border:2px dashed #B94A68;border-radius:16px;color:#B94A68;font-weight:700;cursor:pointer;background:rgba(185,74,104,.04)}
+.sf-proof-img{display:block;width:100%;max-height:260px;object-fit:contain;border-radius:14px;background:#f3ebe3;border:1px solid rgba(0,0,0,.08)}
+.sf-proof-ok{margin:8px 0;font-weight:700;color:#2f7d4f}
+.sf-proof-act{display:flex;gap:8px}
+.sf-btn2{flex:1;text-align:center;border:1px solid rgba(185,74,104,.35);background:#fff;color:#B94A68;font:700 13px/1 var(--sa,inherit);padding:11px;border-radius:12px;cursor:pointer}
+#sf-proof{display:none!important}
+label.sf-btn2,button.sf-btn2{color:#B94A68!important;margin:0!important;display:block}
+label.sf-upload{margin:0!important}
+label.sf-delivery-option{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;padding:14px 16px!important;min-height:0!important;text-align:left}
+label.sf-delivery-option>span{display:flex!important;align-items:center!important;gap:10px!important;flex:1;min-width:0}
+label.sf-delivery-option input[type=radio]{width:20px!important;height:20px!important;min-width:20px;margin:0!important;padding:0!important;accent-color:#B94A68;flex:none}
+label.sf-delivery-option>strong{white-space:nowrap;color:#B94A68}
+.sf-muted a{color:#B94A68;font-weight:700}

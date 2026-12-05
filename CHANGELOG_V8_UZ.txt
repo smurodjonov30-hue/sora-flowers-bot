@@ -1,0 +1,37 @@
+SORA FLOWERS v8.0 — TILLAR, OB-HAVO, KARTA TO'LOVI, YANGI ADMIN PANEL
+
+MINI APP
+- Til: O'zbekcha / Русский / English. Birinchi ochilganda Telegram tiliga qarab tanlanadi (ru -> RU, en -> EN, qolgani -> UZ).
+  Tugmalar bosh sahifa tepasida va Kabinet'da. Tanlov eslab qolinadi.
+- Tarjima: interfeys (246 ibora), 48 ta mahsulot nomi va tavsifi, kategoriyalar. Buyurtma serverga ASL o'zbekcha nom bilan ketadi.
+  Yangi mahsulotlar tarjimasi admin paneldagi mahsulot formasidan (RU/EN maydonlari) kiritiladi.
+- Ob-havo: Toshkent (Open-Meteo, kalitsiz, 30 daqiqa keshlanadi). Belgi bosilsa, o'simlik parvarishi bo'yicha qisqa maslahat chiqadi.
+- Karta orqali to'lov: karta raqami, egasining ismi, summa, "Nusxalash" tugmasi, 3 qadamli yo'riqnoma va skrinshot biriktirish
+  (rasm avtomatik kichraytiriladi). Skrinshotsiz buyurtma yuborilmaydi.
+- BTS pochta: butun O'zbekiston bo'yicha ekanligi va narx hudud/og'irlikka bog'liqligi yozildi, bts.uz/calculate havolasi bor.
+  Do'kon belgilagan narx admin paneldan o'zgartiriladi.
+- Yetkazib berish variantlari ko'rinishi tuzatildi (matn yopishib qolgan edi).
+
+SERVER
+- Karta buyurtmasi: skrinshot majburiy (JPEG/PNG/WEBP, 7 MB gacha, fayl sarlavhasi tekshiriladi), ochiq papkada EMAS, faqat admin token bilan ochiladi.
+- Skrinshot buyurtma xabari bilan birga admin guruhiga rasm sifatida yuboriladi.
+- To'lovni tasdiqlash/rad etish: mijozga Telegram'da UZ/RU/EN xabar boradi.
+- Karta rekvizitlari sozlamalarda saqlanadi (CARD_NUMBER/CARD_HOLDER env yoki admin panel), raqam tekshiriladi va 4 tadan guruhlanadi.
+- Mahsulotda name_ru, name_en, description_ru, description_en maydonlari; dashboard kengaytirildi (7 kunlik grafik, kutilayotgan to'lovlar, oxirgi buyurtmalar).
+
+ADMIN PANEL (to'liq qayta yozildi)
+- Telefon uchun pastki menyu, kompyuterda yon panel; yorug'/qorong'i rejim; alert/prompt/confirm o'rniga oynalar va xabarlar.
+- Dashboard: kutilayotgan to'lovlar, 7 kunlik grafik, statuslar, oxirgi buyurtmalar, kam qolgan mahsulotlar.
+- Buyurtmalar: filtr (status, to'lov kutilmoqda), qidiruv, batafsil oyna (qo'ng'iroq, nusxa, xarita), skrinshotni ko'rish va kattalashtirish,
+  to'lovni tasdiqlash/rad etish, holatni o'zgartirish. Har 40 soniyada yangi buyurtmani tekshiradi (belgi, xabar, ovoz).
+- Mahsulotlar: kartochkalar, qidiruv, kategoriya filtri, arxiv, rasm yuklash (avtomatik kichraytirish), RU/EN tarjima maydonlari.
+  Tahrirlashda omborga tegilmaydi (avval narxni o'zgartirsangiz mahsulot "tugagan" bo'lib qolishi mumkin edi).
+- Ombor (+/- va saqlash, filtrlar), Kategoriyalar, Mijozlar, Hisobotlar, Gift Card, Administratorlar (rol/faollik), Sozlamalar (yetkazish, BTS narxi, karta).
+- Eski "new" statusi "Yangi" deb ko'rsatiladi (oldin filtrda topilmasdi).
+
+DEPLOY
+- Render: server.py almashadi. Ixtiyoriy: CARD_NUMBER, CARD_HOLDER, CORS_ORIGINS. Baza avtomatik yangilanadi (yangi ustunlar qo'shiladi).
+- Frontend: index.html, app.js, style.css, i18n.js (YANGI), admin/index.html. static/ nusxalari ham.
+- Eslatma: karta raqami .env.example va server.py ichida standart qiymat sifatida bor. Repo ochiq (public) bo'lsa, server.py dagi
+  PAYMENT_CARD_DEFAULT qiymatini bo'shatib, rekvizitlarni faqat Render env yoki admin paneldan bering.
+- BTS standart narxi (43 750 so'm) oldingi versiyadan; rasmiy BTS tarif jadvali ochiq e'lon qilinmagan, shuning uchun uni tekshirib bo'lmadi.

@@ -191,7 +191,7 @@ async function send(){
  if(!F.n||!F.p||!F.a){toast("Ism, telefon va manzilni toʻldiring");return}
  const digits=String(F.p).replace(/\D/g,"");if(digits.length<9||digits.length>15){toast("Telefon raqamni toʻgʻri kiriting");return}
  const lines=Object.keys(cart).map(i=>{const x=S.items[i];return x?{name:x.name,qty:cart[i],price:Number(x.price)||0}:null}).filter(Boolean);
- const deliveryMethod=F.delivery_method||"standard";const order={customer:{name:F.n,phone:F.p,address:F.a,delivery_time:F.t||"",note:F.note||"",latitude:Number.isFinite(Number(F.lat))?Number(F.lat):null,longitude:Number.isFinite(Number(F.lng))?Number(F.lng):null},delivery_method:deliveryMethod,payment_method:F.pay||"cash",items:lines,total:total()+(sfDeliveryFees[deliveryMethod]||sfDeliveryFees.standard)};
+ if((F.pay||"cash")==="card_transfer"&&!F.proof){toast("Avval to‘lov skrinshotini biriktiring");return}  const deliveryMethod=F.delivery_method||"standard";const order={customer:{name:F.n,phone:F.p,address:F.a,delivery_time:F.t||"",note:F.note||"",latitude:Number.isFinite(Number(F.lat))?Number(F.lat):null,longitude:Number.isFinite(Number(F.lng))?Number(F.lng):null},delivery_method:deliveryMethod,payment_method:F.pay||"cash",payment_proof:((F.pay||"cash")==="card_transfer"?(F.proof||""):""),items:lines,total:total()+(sfDeliveryFees[deliveryMethod]||sfDeliveryFees.standard)};
  if(tgApp && tgApp.initData){
    try {
      const resp=await fetch('https://sora-flowers-bot.onrender.com/api/orders',{method:'POST',headers:{'Content-Type':'application/json','X-Telegram-Init-Data':tgApp.initData},body:JSON.stringify(order)});
@@ -230,7 +230,7 @@ document.addEventListener("click",async e=>{
  if(["profile","favorites","myorders","addresses","reviews","support","saveprofile","editprofile","saveaddress","pickaddress","usemap","checkoutmap","savecheckoutaddress","remove","applypromo","loadorders","faq","sendreview"].includes(a))return;
  render()});
 function onEdit(e){const t=e.target,d=t.dataset;
- if(d.q!==undefined){qs=t.value;const g=$("#gw");if(g)g.innerHTML=gridH()}else if(d.f){F[d.f]=t.type==="radio"?(t.checked?t.value:F[d.f]):t.value; if(d.f==="delivery_method")render();}
+ if(d.q!==undefined){qs=t.value;const g=$("#gw");if(g)g.innerHTML=gridH()}else if(d.f){F[d.f]=t.type==="radio"?(t.checked?t.value:F[d.f]):t.value; if(d.f==="delivery_method"||d.f==="pay")render();}
  else if(d.s)S[d.s]=t.value;
  else if(d.k){const v=t.type==="checkbox"?t.checked:d.k==="price"?Number(t.value):t.value;S.items[d.i][d.k]=v}}
 document.addEventListener("input",onEdit);document.addEventListener("change",async e=>{
@@ -362,10 +362,9 @@ function checkout(){
  '<label>Yetkazib berish manzili *</label><textarea data-f="a" rows="2" placeholder="Toshkent shahri, tuman, ko‘cha, uy">'+esc(F.a||sfProfile.address||"")+'</textarea>'+
  '<div class="sf-address-actions"><button class="ghost" data-a="checkoutmap">📍 Xaritadan manzil tanlash</button><button class="ghost" data-a="savecheckoutaddress">＋ Manzilni saqlash</button></div><div class="sf-map-tools" id="sf-check-tools" style="display:none"><div class="sf-map-search"><input id="sf-check-search" type="text" placeholder="Toshkent bo‘yicha manzil qidirish"><button type="button" data-sf-map-action="search" data-map="sf-check-map">Qidirish</button></div><div class="sf-map-row"><button type="button" data-sf-map-action="locate" data-map="sf-check-map">◎ Mening joylashuvim</button><span id="sf-check-status" aria-live="polite"></span></div></div><div id="sf-check-map" class="sf-map" style="display:none"></div>'+
  '<label>Yetkazib berish vaqti</label><input data-f="t" placeholder="Masalan: bugun 18:00–20:00" value="'+esc(F.t||"")+'">'+
- '<label>Yetkazib berish turi *</label><div class="sf-delivery-options">'+[['standard',sfDeliveryLabels.standard,sfDeliveryFees.standard],['express',sfDeliveryLabels.express,sfDeliveryFees.express],['bts',sfDeliveryLabels.bts,sfDeliveryFees.bts]].map(x=>'<label class="sf-delivery-option"><span><input type="radio" name="sf-delivery" data-f="delivery_method" value="'+x[0]+'" '+((F.delivery_method||"standard")===x[0]?'checked':'')+'> <b>'+x[1]+'</b></span><strong>'+fmt(x[2])+'</strong></label>').join("")+'</div><p class="sf-muted">Yetkazib berish faqat Toshkent shahri bo‘yicha.</p>'+
+ '<label>Yetkazib berish turi *</label><div class="sf-delivery-options">'+[['standard',sfDeliveryLabels.standard,sfDeliveryFees.standard],['express',sfDeliveryLabels.express,sfDeliveryFees.express],['bts',sfDeliveryLabels.bts,sfDeliveryFees.bts]].map(x=>'<label class="sf-delivery-option"><span><input type="radio" name="sf-delivery" data-f="delivery_method" value="'+x[0]+'" '+((F.delivery_method||"standard")===x[0]?'checked':'')+'> <b>'+x[1]+'</b></span><strong>'+fmt(x[2])+'</strong></label>').join("")+'</div>'+sfDeliveryNote()+
  '<label>Buyurtmaga izoh / tabrik matni</label><textarea data-f="note" rows="3" placeholder="Gulga qo‘shiladigan tabrik yoki izoh">'+esc(F.note||"")+'</textarea>'+
- '<label>To‘lov usuli</label><select data-f="pay"><option value="cash" '+((F.pay||"cash")==="cash"?'selected':'')+'>Yetkazilganda naqd</option><option value="card_transfer" '+(F.pay==="card_transfer"?'selected':'')+'>Karta orqali o‘tkazma (operator bilan)</option></select>'+
- '<p class="sf-muted">Karta orqali to‘lov tanlansa, karta rekvizitlarini operator tasdiqlaydi. Ilovada to‘lov amalga oshirilgani avtomatik tasdiqlanmaydi.</p></section>';
+ sfPayBlock()+'</section>';
  const fee=(sfDeliveryFees[F.delivery_method||"standard"]||sfDeliveryFees.standard);
  h+='<section class="sf-card sf-total"><div class="sf-subtotal-line"><span>Mahsulotlar</span><b>'+fmt(total())+'</b></div><div class="sf-subtotal-line"><span>Yetkazib berish ('+({standard:"Standard",express:"Tezkor",bts:"BTS pochta"}[F.delivery_method||"standard"])+')</span><b>'+fmt(fee)+'</b></div><div class="grand"><span>Jami</span><b>'+fmt(total()+fee)+'</b></div><button class="pri big" data-a="send">Buyurtmani yuborish →</button></section></div>'+dock(n);
  return h;
@@ -421,7 +420,7 @@ async function sfLoadCatalog(){
    fetch(SF_API+"/api/categories",{cache:"no-store"}).then(r=>r.ok?r.json():null),
    fetch(SF_API+"/api/shop-settings",{cache:"no-store"}).then(r=>r.ok?r.json():null)
   ]);
-  if(pr&&Array.isArray(pr.items)){
+  if(pr&&Array.isArray(pr.items)){sfRegisterI18n(pr.items);
    const oldCart=sfCartByName(),oldFav=sfFavByName();
    const oldItems=new Map(S.items.map(x=>[x.name,x]));
    const nextItems=[],nextCart={},nextFav={};
@@ -438,7 +437,7 @@ async function sfLoadCatalog(){
    try{localStorage.setItem("sf_fav",JSON.stringify(fav))}catch(e){}
   }
   if(cr&&Array.isArray(cr.items))cr.items.forEach(x=>{if(x&&!CATS.includes(x))CATS.push(x)});
-  if(cfg&&cfg.delivery_fees){sfDeliveryFees={...sfDeliveryFees,...cfg.delivery_fees};sfDeliveryLabels={...sfDeliveryLabels,...(cfg.delivery_labels||{})}}
+  if(cfg&&cfg.delivery_fees){sfDeliveryFees={...sfDeliveryFees,...cfg.delivery_fees};sfDeliveryLabels={...sfDeliveryLabels,...(cfg.delivery_labels||{})}}if(cfg&&cfg.payment_card)sfCard=cfg.payment_card;
  }catch(e){console.warn("Server catalog sync unavailable; embedded catalog retained",e)}
  render();
 }
@@ -531,4 +530,123 @@ ind();
 
 /* 7) Birinchi ochilishda kartalar sekin paydo bo'ladi (keyingi chizishlarda takrorlanmaydi) */
 if(!RM){document.body.classList.add('sf-boot');setTimeout(()=>document.body.classList.remove('sf-boot'),1300)}
+})();
+
+/* ===== SORA v8: tillar (UZ/RU/EN), ob-havo, karta orqali to'lov ===== */
+let sfCard={number:"",holder:""};
+const SFL=window.SF_I18N||{PH:[],CAT:[]};
+const nz=s=>String(s).replace(/[\u02bb\u02bc\u2018\u2019\u00b4`]/g,"'");
+let sfLang=(()=>{try{const s=localStorage.getItem("sf_lang");if(s==="uz"||s==="ru"||s==="en")return s}catch(e){}
+ let c="uz";try{c=((tgApp&&tgApp.initDataUnsafe&&tgApp.initDataUnsafe.user&&tgApp.initDataUnsafe.user.language_code)||"uz").slice(0,2).toLowerCase()}catch(e){}
+ return c==="ru"?"ru":c==="en"?"en":"uz"})();
+const sfPH={ru:new Map(),en:new Map()};let sfKeys={ru:null,en:null};const sfCache=new Map();
+function sfAddPh(uz,ru,en){if(!uz)return;const k=nz(uz).trim();if(!k)return;if(ru)sfPH.ru.set(k,ru);if(en)sfPH.en.set(k,en);sfKeys={ru:null,en:null};sfCache.clear()}
+SFL.PH.forEach(p=>sfAddPh(p[0],p[1],p[2]));
+SFL.CAT.forEach(c=>{sfAddPh(c[0],c[2],c[3]);sfAddPh(c[1],c[4],c[5])});
+function sfRegisterI18n(items){(items||[]).forEach(x=>{sfAddPh(x.name,x.name_ru,x.name_en);sfAddPh(x.description,x.description_ru,x.description_en)})}
+const isL=ch=>!!ch&&/\p{L}/u.test(ch);
+function sfTr(s){
+ if(sfLang==="uz")return s;
+ const lead=s.match(/^\s*/)[0],trail=s.match(/\s*$/)[0],core=nz(s).trim();if(!core)return s;
+ const ck=sfLang+"|"+core;if(sfCache.has(ck))return lead+sfCache.get(ck)+trail;
+ const m=sfPH[sfLang];let out;
+ if(m.has(core))out=m.get(core);
+ else{
+  if(!sfKeys[sfLang])sfKeys[sfLang]=[...m.keys()].sort((a,b)=>b.length-a.length);
+  out=core;
+  for(const k of sfKeys[sfLang]){
+   let from=0,i;
+   while((i=out.indexOf(k,from))>=0){
+    const a=out[i-1],b=out[i+k.length];
+    if(isL(a)&&isL(k[0])||isL(b)&&isL(k[k.length-1])){from=i+k.length;continue}
+    const rep=m.get(k);out=out.slice(0,i)+rep+out.slice(i+k.length);from=i+rep.length}
+  }
+ }
+ sfCache.set(ck,out);return lead+out+trail}
+const SF_SKIP=/^(SCRIPT|STYLE|TEXTAREA|NOSCRIPT)$/;
+function sfTrTree(root){
+ if(sfLang==="uz"||!root)return;
+ if(root.nodeType===3){const p=root.parentNode;if(!p||SF_SKIP.test(p.nodeName)||(p.closest&&p.closest("[data-notr]")))return;const v=root.nodeValue;if(v.trim()){const t=sfTr(v);if(t!==v)root.nodeValue=t}return}
+ if(root.nodeType!==1||SF_SKIP.test(root.nodeName)||(root.closest&&root.closest("[data-notr]")))return;
+ const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode:n=>{const p=n.parentNode;return(!p||SF_SKIP.test(p.nodeName)||p.closest("[data-notr]"))?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT}});
+ const nodes=[];while(w.nextNode())nodes.push(w.currentNode);
+ nodes.forEach(n=>{const v=n.nodeValue;if(v.trim()){const t=sfTr(v);if(t!==v)n.nodeValue=t}});
+ const els=root.querySelectorAll?[...root.querySelectorAll("[placeholder],[title],[aria-label],[alt]")]:[];if(root.matches&&root.matches("[placeholder],[title],[aria-label],[alt]"))els.push(root);
+ els.forEach(e=>{if(e.closest("[data-notr]"))return;["placeholder","title","aria-label","alt"].forEach(a=>{const v=e.getAttribute(a);if(v){const t=sfTr(v);if(t!==v)e.setAttribute(a,t)}})})}
+
+/* --- ob-havo (Open-Meteo, Toshkent) --- */
+const WXC=[[[0],"Ochiq","Ясно","Clear","☀️"],[[1],"Asosan ochiq","Преимущественно ясно","Mostly clear","🌤️"],[[2],"Yarim bulutli","Переменная облачность","Partly cloudy","⛅"],[[3],"Bulutli","Пасмурно","Overcast","☁️"],[[45,48],"Tuman","Туман","Fog","🌫️"],[[51,53,55,56,57],"Yengil yomg‘ir","Морось","Drizzle","🌦️"],[[61,63,65,66,67,80,81,82],"Yomg‘ir","Дождь","Rain","🌧️"],[[71,73,75,77,85,86],"Qor","Снег","Snow","❄️"],[[95,96,99],"Momaqaldiroq","Гроза","Thunderstorm","⛈️"]];
+const WXI={uz:1,ru:2,en:3};
+let sfWx=null;
+function wxInfo(c){return WXC.find(x=>x[0].includes(c))||WXC[3]}
+function wxTip(){const t=sfWx.temp,c=sfWx.code,i=WXI[sfLang];
+ const T={hot:["Issiq kun: gullarni ertalab yoki kechqurun sug‘oring, to‘g‘ri quyoshdan uzoqroq tuting.","Жаркий день: поливайте растения утром или вечером, держите подальше от прямого солнца.","Hot day: water your plants in the morning or evening and keep them out of direct sun."],
+  cold:["Sovuq kun: gullarni derazadan uzoqroq, iliq joyda saqlang va sug‘orishni kamaytiring.","Холодный день: держите растения подальше от окна в тепле и поливайте реже.","Cold day: keep plants away from the window in a warm spot and water less."],
+  rain:["Yog‘ingarchilik: namlik yuqori, sug‘orishdan oldin tuproqni tekshiring.","Осадки: влажность высокая, перед поливом проверьте почву.","Wet weather: humidity is high, check the soil before watering."],
+  ok:["Qulay ob-havo — o‘simliklar uchun ajoyib kun!","Хорошая погода — отличный день для растений!","Pleasant weather — a great day for plants!"]};
+ const k=[51,53,55,56,57,61,63,65,66,67,71,73,75,77,80,81,82,85,86,95,96,99].includes(c)?"rain":t>=32?"hot":t<=5?"cold":"ok";return T[k][i-1]}
+function paintWx(){const b=document.querySelector(".sf-wx");if(!b)return;if(!sfWx){b.style.display="none";return}
+ const i=wxInfo(sfWx.code);b.style.display="";b.querySelector(".sf-wx-i").textContent=i[4];b.querySelector(".sf-wx-t").textContent=(sfWx.temp>0?"+":"")+sfWx.temp+"°"}
+async function sfLoadWx(){
+ try{const c=JSON.parse(localStorage.getItem("sf_wx")||"null");if(c&&Date.now()-c.t<1800000){sfWx=c;paintWx();return}}catch(e){}
+ try{const r=await fetch("https://api.open-meteo.com/v1/forecast?latitude=41.2995&longitude=69.2401&current=temperature_2m,weather_code&timezone=Asia%2FTashkent");const j=await r.json();
+  if(j&&j.current){sfWx={t:Date.now(),temp:Math.round(j.current.temperature_2m),code:j.current.weather_code};try{localStorage.setItem("sf_wx",JSON.stringify(sfWx))}catch(e){}paintWx()}}catch(e){}}
+let wxTimer=0;
+function sfShowWx(){const pop=document.querySelector(".sf-wx-pop");if(!pop||!sfWx)return;const i=wxInfo(sfWx.code),L=WXI[sfLang],city=["Toshkent","Ташкент","Tashkent"][L-1];
+ pop.textContent=city+": "+(sfWx.temp>0?"+":"")+sfWx.temp+"°C, "+i[L]+". "+wxTip();pop.hidden=false;clearTimeout(wxTimer);wxTimer=setTimeout(()=>{pop.hidden=true},7000)}
+
+/* --- til tugmalari va ob-havo belgisi --- */
+function sfLangBtns(){return ["uz","ru","en"].map(l=>'<button type="button" data-lang="'+l+'" class="'+(l===sfLang?"on":"")+'">'+l.toUpperCase()+'</button>').join("")}
+function ensureTools(){
+ const h=document.querySelector("header .top2");
+ if(h&&!h.querySelector(".sf-tools")){const d=document.createElement("div");d.className="sf-tools";d.setAttribute("data-notr","1");
+  d.innerHTML='<button class="sf-wx" type="button" aria-label="Weather" style="display:none"><span class="sf-wx-i"></span><b class="sf-wx-t"></b></button><div class="sf-lang" role="group" aria-label="Language">'+sfLangBtns()+'</div><div class="sf-wx-pop" hidden></div>';
+  h.appendChild(d);paintWx()}
+ const p=document.querySelector(".sf-profile");
+ if(p&&!p.querySelector(".sf-lang-row")){const d=document.createElement("div");d.className="sf-lang-row";d.innerHTML='<span>Til</span><div class="sf-lang" role="group" data-notr="1">'+sfLangBtns()+'</div>';p.insertBefore(d,p.firstChild)}}
+function sfSetLang(l){if(l===sfLang)return;sfLang=l;try{localStorage.setItem("sf_lang",l)}catch(e){}
+ document.documentElement.lang=l;sfCache.clear();render();ensureTools();paintWx()}
+document.addEventListener("click",e=>{
+ const lb=e.target.closest("[data-lang]");if(lb){sfSetLang(lb.dataset.lang);return}
+ if(e.target.closest(".sf-wx")){sfShowWx();return}
+ const cp=e.target.closest("[data-copy]");if(cp){const v=cp.dataset.copy;const done=()=>{cp.textContent="Nusxalandi ✓";try{tgApp.HapticFeedback.notificationOccurred("success")}catch(_){}setTimeout(()=>{cp.textContent="Nusxalash"},1600)};
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(v).then(done,()=>{sfCopyFb(v);done()});else{sfCopyFb(v);done()}return}
+ if(e.target.closest("[data-proofrm]")){F.proof="";const b=$("#sf-proofbox");if(b)b.innerHTML=sfProofHTML();return}
+});
+function sfCopyFb(v){const t=document.createElement("textarea");t.value=v;t.setAttribute("readonly","");t.style.cssText="position:fixed;opacity:0";document.body.appendChild(t);t.select();try{document.execCommand("copy")}catch(e){}t.remove()}
+
+/* --- karta orqali to'lov: rekvizit + skrinshot --- */
+function sfShrink(file,max,q){return new Promise((ok,no)=>{const u=URL.createObjectURL(file),im=new Image();
+ im.onload=()=>{let w=im.naturalWidth,h=im.naturalHeight;const k=Math.min(1,max/Math.max(w,h));w=Math.round(w*k);h=Math.round(h*k);
+  const c=document.createElement("canvas");c.width=w;c.height=h;const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,w,h);x.drawImage(im,0,0,w,h);URL.revokeObjectURL(u);
+  let d=c.toDataURL("image/jpeg",q);for(const qq of [.7,.6,.5]){if(d.length<2400000)break;d=c.toDataURL("image/jpeg",qq)}ok(d)};
+ im.onerror=()=>{URL.revokeObjectURL(u);no(new Error("Rasmni o‘qib bo‘lmadi"))};im.src=u})}
+document.addEventListener("change",async e=>{
+ if(!e.target||e.target.id!=="sf-proof")return;const f=e.target.files&&e.target.files[0];if(!f)return;
+ try{F.proof=await sfShrink(f,1600,.82);const b=$("#sf-proofbox");if(b)b.innerHTML=sfProofHTML();try{tgApp.HapticFeedback.notificationOccurred("success")}catch(_){}}
+ catch(err){toast(err.message||"Rasmni o‘qib bo‘lmadi")}e.target.value=""});
+function sfProofHTML(){return F.proof?'<img class="sf-proof-img" src="'+F.proof+'" alt=""><div class="sf-proof-ok">Skrinshot biriktirildi ✓</div><div class="sf-proof-act"><label class="sf-btn2" for="sf-proof">Almashtirish</label><button type="button" class="sf-btn2" data-proofrm="1">Olib tashlash</button></div>':'<label class="sf-upload" for="sf-proof">📎 To‘lov skrinshotini biriktirish</label>'}
+function sfPayBlock(){
+ const card=(F.pay||"cash")==="card_transfer";
+ let h='<label>To‘lov usuli</label><select data-f="pay"><option value="cash" '+(!card?'selected':'')+'>Yetkazilganda naqd</option><option value="card_transfer" '+(card?'selected':'')+'>Karta orqali to‘lov (skrinshot bilan)</option></select>';
+ if(!card)return h;
+ if(!sfCard.number)return h+'<p class="sf-muted">Rekvizitlar yuklanmadi — operator bilan bog‘laning</p>';
+ const fee=(sfDeliveryFees[F.delivery_method||"standard"]||sfDeliveryFees.standard),sum=total()+fee,raw=String(sfCard.number).replace(/\D/g,"");
+ h+='<div class="sf-paycard"><div class="sf-pc-top"><span>Karta raqami</span><b>💳</b></div><div class="sf-pc-num" data-notr="1">'+esc(String(sfCard.number))+'</div><div class="sf-pc-row"><div><small>Karta egasi</small><b data-notr="1">'+esc(sfCard.holder)+'</b></div><button type="button" class="sf-copy" data-copy="'+raw+'">Nusxalash</button></div></div>'
+  +'<div class="sf-pay-sum"><span>To‘lov summasi</span><b>'+fmt(sum)+'</b></div>'
+  +'<ol class="sf-steps"><li>Raqamni nusxalang va qulay ilova (Payme, Click, Uzum, bank ilovasi) orqali to‘lang.</li><li>To‘lov chekining skrinshotini oling.</li><li>Skrinshotni pastda biriktiring va buyurtmani yuboring.</li></ol>'
+  +'<input type="file" id="sf-proof" accept="image/*" hidden><div id="sf-proofbox">'+sfProofHTML()+'</div>'
+  +'<p class="sf-muted">Skrinshot admin guruhiga yuboriladi va operator to‘lovni tasdiqlaydi.</p>';
+ return h}
+function sfDeliveryNote(){
+ if((F.delivery_method||"standard")==="bts")return '<p class="sf-muted">BTS pochta butun O‘zbekiston bo‘ylab yetkazadi. Narx hudud va og‘irlikka qarab o‘zgarishi mumkin — aniq narxni <a href="https://bts.uz/uz/calculate" target="_blank" rel="noopener">bts.uz/calculate</a> sahifasida ko‘ring. Do‘kon belgilagan narx: '+fmt(sfDeliveryFees.bts)+'</p>';
+ return '<p class="sf-muted">Yetkazib berish faqat Toshkent shahri bo‘yicha.</p>'}
+
+/* --- tarjimani avtomatik qo'llash (har bir render va toast uchun) --- */
+(()=>{
+ let busy=false,q=new Set(),raf=0;
+ const flush=()=>{raf=0;if(busy)return;busy=true;try{ensureTools();if(sfLang!=="uz"){q.forEach(n=>{if(n.isConnected)sfTrTree(n)})}}finally{q.clear();mo.takeRecords();busy=false}};
+ const mo=new MutationObserver(ms=>{if(busy)return;ms.forEach(m=>{if(m.type==="characterData")q.add(m.target);else m.addedNodes.forEach(n=>q.add(n))});if(!raf)raf=requestAnimationFrame(flush)});
+ mo.observe(document.body,{childList:true,subtree:true,characterData:true});
+ document.documentElement.lang=sfLang;ensureTools();sfTrTree(document.body);sfLoadWx();
 })();
