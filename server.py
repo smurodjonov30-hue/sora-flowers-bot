@@ -1,4 +1,4 @@
-import os, json, hmac, hashlib, time, sqlite3, secrets, base64, mimetypes, re, threading, collections
+import os, json, hmac, hashlib, time, sqlite3, secrets, base64, mimetypes, re, threading, collections, asyncio
 from urllib.parse import parse_qsl
 from pathlib import Path
 from fastapi import FastAPI, Header, HTTPException, Request
@@ -95,6 +95,16 @@ def _migrate_data_images():
                 try: c.execute('UPDATE products SET img=? WHERE id=?',(_img_to_file(img),pid))
                 except Exception as e: print('img migrate skip',pid,type(e).__name__)
     except Exception as e: print('img migrate failed',type(e).__name__)
+
+# ---- v7.1: DB bilan ishlaydigan handlerlar threadpool'da, Telegram so'rovlari asosiy loop'da ----
+_LOOP=None
+def _aw(coro):
+    if _LOOP is None: raise RuntimeError('Event loop tayyor emas')
+    return asyncio.run_coroutine_threadsafe(coro,_LOOP).result(timeout=90)
+@app.on_event('startup')
+async def _grab_loop():
+    global _LOOP
+    _LOOP=asyncio.get_running_loop()
 
 class Customer(BaseModel):
     name:str=Field(min_length=2,max_length=100)
@@ -374,7 +384,7 @@ async def telegram_call(method, payload):
         return data.get('result')
 
 @app.post('/telegram/webhook')
-async def telegram_webhook(update: dict, x_telegram_bot_api_secret_token: str = Header(default='')):
+def telegram_webhook(update: dict, x_telegram_bot_api_secret_token: str = Header(default='')):
     if not WEBHOOK_SECRET:
         raise HTTPException(503, 'WEBHOOK_SECRET serverda sozlanmagan')
     if not hmac.compare_digest(WEBHOOK_SECRET, x_telegram_bot_api_secret_token):
@@ -385,12 +395,12 @@ async def telegram_webhook(update: dict, x_telegram_bot_api_secret_token: str = 
     if callback:
         uid=str((callback.get('from') or {}).get('id',''))
         if uid not in admin_ids:
-            await telegram_call('answerCallbackQuery',{'callback_query_id':callback['id'],'text':'Ruxsat yo‘q'})
+            _aw(telegram_call('answerCallbackQuery',{'callback_query_id':callback['id'],'text':'Ruxsat yo‘q'}))
             return {'ok':True}
         data=callback.get('data','')
         chat_id=(callback.get('message') or {}).get('chat',{}).get('id')
         mid=(callback.get('message') or {}).get('message_id')
-        await telegram_call('answerCallbackQuery',{'callback_query_id':callback['id']})
+        _aw(telegram_call('answerCallbackQuery',{'callback_query_id':callback['id']}))
         if data=='adm:menu':
             kb={'inline_keyboard':[[{'text':'🆕 Yangi buyurtmalar','callback_data':'adm:orders:new'}],
                 [{'text':'📦 Barcha buyurtmalar','callback_data':'adm:orders:all'},{'text':'📊 Statistika','callback_data':'adm:stats'}],
@@ -398,7 +408,7 @@ async def telegram_webhook(update: dict, x_telegram_bot_api_secret_token: str = 
                 [{'text':'👥 Mijozlar','callback_data':'adm:customers'},{'text':'🎁 Gift Cards','callback_data':'adm:gifts'}],
                 [{'text':'🏷 Kategoriyalar','callback_data':'adm:categories'}],
                 [{'text':'🌐 Web Admin','url':os.getenv('ADMIN_WEB_URL',WEBAPP_URL.rstrip('/')+'/admin/')}]]}
-            await telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':'🌿 SORA FLOWERS — ADMIN PANEL','reply_markup':kb})
+            _aw(telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':'🌿 SORA FLOWERS — ADMIN PANEL','reply_markup':kb}))
         elif data.startswith('adm:orders:'):
             mode=data.split(':')[-1]
             with _connect() as c:
@@ -410,38 +420,38 @@ async def telegram_webhook(update: dict, x_telegram_bot_api_secret_token: str = 
                 lines.append(f"№{r['id']} · {r['customer_name']} · {int(r['total']):,} soʻm · {r['status']}")
                 buttons.append([{'text':f"№{r['id']} — statusni o‘zgartirish",'callback_data':f"adm:order:{r['id']}"}])
             buttons.append([{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}])
-            await telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':'\n'.join(lines)[:3900] if rows else 'Hozircha buyurtmalar yo‘q.','reply_markup':{'inline_keyboard':buttons}})
+            _aw(telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':'\n'.join(lines)[:3900] if rows else 'Hozircha buyurtmalar yo‘q.','reply_markup':{'inline_keyboard':buttons}}))
         elif data.startswith('adm:order:'):
             oid=int(data.split(':')[-1])
             statuses=[('accepted','Qabul qilindi'),('preparing','Tayyorlanmoqda'),('shipping','Yetkazishga berildi'),('delivered','Yetkazildi'),('cancelled','Bekor qilindi')]
             kb={'inline_keyboard':[[{'text':label,'callback_data':f'adm:set:{oid}:{key}'}] for key,label in statuses]+[[{'text':'⬅️ Buyurtmalar','callback_data':'adm:orders:all'}]]}
-            await telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':f'Buyurtma №{oid}: yangi statusni tanlang.','reply_markup':kb})
+            _aw(telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':f'Buyurtma №{oid}: yangi statusni tanlang.','reply_markup':kb}))
         elif data.startswith('adm:set:'):
             _,_,oid,status=data.split(':',3)
             labels={'accepted':'Qabul qilindi','preparing':'Tayyorlanmoqda','shipping':'Yetkazishga berildi','delivered':'Yetkazildi','cancelled':'Bekor qilindi'}
             _set_order_status(int(oid),labels.get(status,status))
-            await telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':f'✅ Buyurtma №{oid} statusi: {labels.get(status,status)}','reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}})
+            _aw(telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':f'✅ Buyurtma №{oid} statusi: {labels.get(status,status)}','reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}}))
         elif data=='adm:stats':
             with _connect() as c:
                 count,total=c.execute('SELECT COUNT(*),COALESCE(SUM(total),0) FROM orders').fetchone()
                 new=c.execute("SELECT COUNT(*) FROM orders WHERE status IN ('new','Yangi')").fetchone()[0]
                 products=c.execute('SELECT COUNT(*) FROM products WHERE active=1').fetchone()[0]
-            await telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':f'📊 STATISTIKA\nBuyurtmalar: {count}\nYangi buyurtmalar: {new}\nBuyurtmalar summasi: {total:,} soʻm\nFaol mahsulotlar: {products}','reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}})
+            _aw(telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':f'📊 STATISTIKA\nBuyurtmalar: {count}\nYangi buyurtmalar: {new}\nBuyurtmalar summasi: {total:,} soʻm\nFaol mahsulotlar: {products}','reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}}))
         elif data=='adm:products':
             with _connect() as c:
                 rows=c.execute('SELECT id,name,price,stock FROM products WHERE active=1 ORDER BY name LIMIT 15').fetchall()
             text_out='🌸 MAHSULOTLAR\n'+'\n'.join(f"{r[1]} [{r[0]}] — {r[2]:,} soʻm · qoldiq {r[3]}" for r in rows)
-            await telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':text_out[:3900],'reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}})
+            _aw(telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':text_out[:3900],'reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}}))
         elif data=='adm:stock':
             with _connect() as c:
                 rows=c.execute('SELECT name,stock,low_stock_threshold FROM products WHERE active=1 AND stock_managed=1 AND stock<=low_stock_threshold ORDER BY stock LIMIT 15').fetchall()
             text_out='⚠️ KAM QOLGAN MAHSULOTLAR\n'+'\n'.join(f'{r[0]} — {r[1]} dona (chegara {r[2]})' for r in rows)
-            await telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':text_out[:3900] if rows else 'Kam qolgan mahsulotlar yo‘q.','reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}})
+            _aw(telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':text_out[:3900] if rows else 'Kam qolgan mahsulotlar yo‘q.','reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}}))
         elif data=='adm:unavailable':
             with _connect() as c:
                 rows=c.execute('SELECT name,stock FROM products WHERE active=1 AND (out_of_stock=1 OR (stock_managed=1 AND stock=0)) ORDER BY name LIMIT 15').fetchall()
             text_out='🚫 SOTUVDA YO‘Q MAHSULOTLAR\n'+'\n'.join(f'{r[0]} — qoldiq {r[1]}' for r in rows)
-            await telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':text_out[:3900] if rows else 'Tugagan mahsulotlar yo‘q.','reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}})
+            _aw(telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':text_out[:3900] if rows else 'Tugagan mahsulotlar yo‘q.','reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}}))
         elif data=='adm:customers':
             with _connect() as c:
                 rows=c.execute('SELECT telegram_user_id,profile_json FROM customers ORDER BY updated_at DESC LIMIT 10').fetchall()
@@ -450,17 +460,17 @@ async def telegram_webhook(update: dict, x_telegram_bot_api_secret_token: str = 
                 try: pr=json.loads(raw or '{}')
                 except Exception: pr={}
                 lines.append(f"{pr.get('name','Nomsiz')} · {pr.get('phone','')} · ID {uid}")
-            await telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':'\n'.join(lines)[:3900] if rows else 'Mijozlar ma’lumoti topilmadi.','reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}})
+            _aw(telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':'\n'.join(lines)[:3900] if rows else 'Mijozlar ma’lumoti topilmadi.','reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}}))
         elif data=='adm:gifts':
             with _connect() as c:
                 rows=c.execute('SELECT code,value,balance,status FROM gift_cards ORDER BY id DESC LIMIT 10').fetchall()
             lines=['🎁 GIFT CARDS']+[f'{r[0]} · {r[1]:,} soʻm · balans {r[2]:,} · {r[3]}' for r in rows]
-            await telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':'\n'.join(lines)[:3900] if rows else 'Gift Card mavjud emas. Yaratish Web Admin orqali amalga oshiriladi.','reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}})
+            _aw(telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':'\n'.join(lines)[:3900] if rows else 'Gift Card mavjud emas. Yaratish Web Admin orqali amalga oshiriladi.','reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}}))
         elif data=='adm:categories':
             with _connect() as c:
                 rows=c.execute('SELECT name FROM categories WHERE active=1 ORDER BY sort_order,name').fetchall()
             lines=['🏷 KATEGORIYALAR']+[r[0] for r in rows]
-            await telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':'\n'.join(lines)[:3900],'reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}})
+            _aw(telegram_call('editMessageText',{'chat_id':chat_id,'message_id':mid,'text':'\n'.join(lines)[:3900],'reply_markup':{'inline_keyboard':[[{'text':'⬅️ Admin menyu','callback_data':'adm:menu'}]]}}))
         return {'ok':True}
     if not message:
         return {'ok':True}
@@ -473,25 +483,24 @@ async def telegram_webhook(update: dict, x_telegram_bot_api_secret_token: str = 
             product_id=caption.split(maxsplit=1)[1].strip()
             photo=max(message['photo'],key=lambda x:x.get('file_size',0))
             if photo.get('file_size',0)>5*1024*1024: raise ValueError('Rasm 5 MB dan katta.')
-            file_info=await telegram_call('getFile',{'file_id':photo['file_id']})
-            async with httpx.AsyncClient(timeout=25) as client:
-                resp=await client.get(f"https://api.telegram.org/file/bot{BOT_TOKEN}/{file_info['file_path']}")
-                resp.raise_for_status()
+            file_info=_aw(telegram_call('getFile',{'file_id':photo['file_id']}))
+            resp=httpx.get(f"https://api.telegram.org/file/bot{BOT_TOKEN}/{file_info['file_path']}",timeout=25)
+            resp.raise_for_status()
             mime=mimetypes.guess_type(file_info['file_path'])[0] or 'image/jpeg'
             image_data=_img_to_file('data:'+mime+';base64,'+base64.b64encode(resp.content).decode())
             with _connect() as c:
                 cur=c.execute('UPDATE products SET img=?,image_custom=1,updated_at=CURRENT_TIMESTAMP WHERE id=?',(image_data,product_id))
                 if cur.rowcount==0: raise ValueError('Mahsulot ID topilmadi.')
-            await telegram_call('sendMessage',{'chat_id':chat_id,'text':'✅ Mahsulot rasmi yangilandi.'})
+            _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':'✅ Mahsulot rasmi yangilandi.'}))
         except Exception as exc:
-            await telegram_call('sendMessage',{'chat_id':chat_id,'text':'Rasm yuklanmadi: '+str(exc)[:250]})
+            _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':'Rasm yuklanmadi: '+str(exc)[:250]}))
         return {'ok':True}
     if not message.get('text','').split():
         return {'ok':True}
     text_in=message.get('text','').strip()
     if text_in.startswith('/admin'):
         if not is_admin:
-            await telegram_call('sendMessage',{'chat_id':chat_id,'text':'Sizda admin panelga kirish huquqi yo‘q.'})
+            _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':'Sizda admin panelga kirish huquqi yo‘q.'}))
             return {'ok':True}
         kb={'inline_keyboard':[[{'text':'🆕 Yangi buyurtmalar','callback_data':'adm:orders:new'}],
             [{'text':'📦 Barcha buyurtmalar','callback_data':'adm:orders:all'},{'text':'📊 Statistika','callback_data':'adm:stats'}],
@@ -499,14 +508,14 @@ async def telegram_webhook(update: dict, x_telegram_bot_api_secret_token: str = 
                 [{'text':'👥 Mijozlar','callback_data':'adm:customers'},{'text':'🎁 Gift Cards','callback_data':'adm:gifts'}],
                 [{'text':'🏷 Kategoriyalar','callback_data':'adm:categories'}],
                 [{'text':'🌐 Web Admin','url':os.getenv('ADMIN_WEB_URL',WEBAPP_URL.rstrip('/')+'/admin/')}]]}
-        await telegram_call('sendMessage',{'chat_id':chat_id,'text':'🌿 SORA FLOWERS — ADMIN PANEL','reply_markup':kb})
+        _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':'🌿 SORA FLOWERS — ADMIN PANEL','reply_markup':kb}))
     elif is_admin and text_in.startswith('/setprice '):
         parts=text_in.split()
         if len(parts)==3:
             try:
                 with _connect() as c: c.execute('UPDATE products SET price=?,updated_at=CURRENT_TIMESTAMP WHERE id=?',(max(0,int(parts[2])),parts[1]))
-                await telegram_call('sendMessage',{'chat_id':chat_id,'text':'✅ Mahsulot narxi yangilandi.'})
-            except Exception: await telegram_call('sendMessage',{'chat_id':chat_id,'text':'Format: /setprice PRODUCT_ID PRICE'})
+                _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':'✅ Mahsulot narxi yangilandi.'}))
+            except Exception: _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':'Format: /setprice PRODUCT_ID PRICE'}))
     elif is_admin and text_in.startswith('/stock '):
         parts=text_in.split()
         if len(parts)==3:
@@ -517,8 +526,8 @@ async def telegram_webhook(update: dict, x_telegram_bot_api_secret_token: str = 
                     if not row: raise ValueError('ID topilmadi')
                     c.execute('UPDATE products SET stock=?,stock_managed=1,out_of_stock=?,updated_at=CURRENT_TIMESTAMP WHERE id=?',(qty,int(qty==0),parts[1]))
                     c.execute('INSERT INTO inventory_movements(product_id,delta,reason,admin_username) VALUES(?,?,?,?)',(parts[1],qty-int(row[0]),'Telegram Admin','telegram'))
-                await telegram_call('sendMessage',{'chat_id':chat_id,'text':'✅ Ombor qoldig‘i yangilandi.'})
-            except Exception: await telegram_call('sendMessage',{'chat_id':chat_id,'text':'Format: /stock PRODUCT_ID QUANTITY'})
+                _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':'✅ Ombor qoldig‘i yangilandi.'}))
+            except Exception: _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':'Format: /stock PRODUCT_ID QUANTITY'}))
     elif is_admin and text_in.startswith('/addproduct '):
         try:
             name,price,category,stock=text_in[len('/addproduct '):].split('|',3)
@@ -528,14 +537,14 @@ async def telegram_webhook(update: dict, x_telegram_bot_api_secret_token: str = 
             with _connect() as c:
                 c.execute('INSERT INTO products(id,name,source_name,price,category,stock,stock_managed) VALUES(?,?,?,?,?,?,1)',(pid,name,name,price,category,stock))
                 c.execute('INSERT OR IGNORE INTO categories(name) VALUES(?)',(category,))
-            await telegram_call('sendMessage',{'chat_id':chat_id,'text':f'✅ Mahsulot qo‘shildi. ID: {pid}\nWeb Admin orqali rasm va tavsif qo‘shishingiz mumkin.'})
+            _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':f'✅ Mahsulot qo‘shildi. ID: {pid}\nWeb Admin orqali rasm va tavsif qo‘shishingiz mumkin.'}))
         except Exception:
-            await telegram_call('sendMessage',{'chat_id':chat_id,'text':'Format: /addproduct Nomi | Narxi | Kategoriya | Qoldiq'})
+            _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':'Format: /addproduct Nomi | Narxi | Kategoriya | Qoldiq'}))
     elif is_admin and text_in.startswith('/addcategory '):
         name=text_in[len('/addcategory '):].strip()
         if name:
             with _connect() as c: c.execute('INSERT OR IGNORE INTO categories(name) VALUES(?)',(name[:80],))
-            await telegram_call('sendMessage',{'chat_id':chat_id,'text':'✅ Kategoriya qo‘shildi.'})
+            _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':'✅ Kategoriya qo‘shildi.'}))
     elif is_admin and text_in.startswith('/setname '):
         try:
             pid,name=text_in[len('/setname '):].split('|',1); name=name.strip()
@@ -551,26 +560,26 @@ async def telegram_webhook(update: dict, x_telegram_bot_api_secret_token: str = 
                         fav=[name if x==old[0] else x for x in json.loads(fav_raw or '[]')]
                         c.execute('UPDATE customer_state SET cart_json=?,favorites_json=?,updated_at=CURRENT_TIMESTAMP WHERE telegram_user_id=?',(json.dumps(cart,ensure_ascii=False),json.dumps(list(dict.fromkeys(fav)),ensure_ascii=False),uid))
                     except Exception: pass
-            await telegram_call('sendMessage',{'chat_id':chat_id,'text':'✅ Mahsulot nomi yangilandi.'})
-        except Exception: await telegram_call('sendMessage',{'chat_id':chat_id,'text':'Format: /setname PRODUCT_ID | Yangi nom'})
+            _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':'✅ Mahsulot nomi yangilandi.'}))
+        except Exception: _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':'Format: /setname PRODUCT_ID | Yangi nom'}))
     elif is_admin and text_in.startswith('/setcategory '):
         try:
             pid,category=text_in[len('/setcategory '):].split('|',1); category=category.strip()
             with _connect() as c:
                 c.execute('UPDATE products SET category=?,updated_at=CURRENT_TIMESTAMP WHERE id=?',(category[:80],pid.strip()))
                 c.execute('INSERT OR IGNORE INTO categories(name) VALUES(?)',(category[:80],))
-            await telegram_call('sendMessage',{'chat_id':chat_id,'text':'✅ Kategoriya yangilandi.'})
-        except Exception: await telegram_call('sendMessage',{'chat_id':chat_id,'text':'Format: /setcategory PRODUCT_ID | Kategoriya'})
+            _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':'✅ Kategoriya yangilandi.'}))
+        except Exception: _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':'Format: /setcategory PRODUCT_ID | Kategoriya'}))
     elif is_admin and text_in.startswith('/setdesc '):
         try:
             pid,desc=text_in[len('/setdesc '):].split('|',1)
             with _connect() as c: c.execute('UPDATE products SET description=?,updated_at=CURRENT_TIMESTAMP WHERE id=?',(desc.strip()[:2000],pid.strip()))
-            await telegram_call('sendMessage',{'chat_id':chat_id,'text':'✅ Mahsulot tavsifi yangilandi.'})
-        except Exception: await telegram_call('sendMessage',{'chat_id':chat_id,'text':'Format: /setdesc PRODUCT_ID | Tavsif'})
+            _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':'✅ Mahsulot tavsifi yangilandi.'}))
+        except Exception: _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':'Format: /setdesc PRODUCT_ID | Tavsif'}))
     elif text_in.startswith('/start'):
         keyboard={'inline_keyboard':[[{'text':'🛍 Katalogni ko‘rish','web_app':{'url':WEBAPP_URL}}],
             [{'text':'📞 Biz bilan bog‘lanish','url':'https://t.me/Msardor01'}]]}
-        await telegram_call('sendMessage',{'chat_id':chat_id,'text':START_TEXT,'reply_markup':keyboard})
+        _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':START_TEXT,'reply_markup':keyboard}))
     return {'ok':True}
 
 class ProfilePayload(BaseModel):
@@ -641,7 +650,7 @@ def put_profile(payload:ProfilePayload, x_telegram_init_data:str=Header(default=
     return {'ok':True,'profile':profile}
 
 @app.post('/api/orders')
-async def create_order(order:Order, x_telegram_init_data:str=Header(default='')):
+def create_order(order:Order, x_telegram_init_data:str=Header(default='')):
     user=verify_init_data(x_telegram_init_data)
     if not user: raise HTTPException(401,'Telegram foydalanuvchisi tasdiqlanmadi. Mini App ichidan qayta kiring.')
     if _rl_count('order:'+str(user.get('id','')),600)>=5: raise HTTPException(429,'Juda ko‘p buyurtma yuborildi. Birozdan keyin urinib ko‘ring.')
@@ -694,7 +703,7 @@ async def create_order(order:Order, x_telegram_init_data:str=Header(default=''))
          f"\nYetkazish vaqti: {order.customer.delivery_time or 'Kelishiladi'}"+
          f"\nIzoh: {order.customer.note or '—'}\nTelegram ID: {user.get('id','')} ")
     try:
-        await notify_admin(msg)
+        _aw(notify_admin(msg))
     except Exception as exc:
         raise HTTPException(502, 'Buyurtma bazaga saqlandi, lekin admin guruhiga xabar yuborilmadi. Operator bilan bog‘laning.') from exc
     # Cart is intentionally retained until the order is marked delivered.
