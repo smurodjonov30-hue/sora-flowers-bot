@@ -177,6 +177,12 @@ def init_db():
             telegram_user_id TEXT PRIMARY KEY, profile_json TEXT NOT NULL DEFAULT '{}', updated_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
         c.execute("""CREATE TABLE IF NOT EXISTS customer_state(
             telegram_user_id TEXT PRIMARY KEY, cart_json TEXT NOT NULL DEFAULT '{}', favorites_json TEXT NOT NULL DEFAULT '[]', updated_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
+        c.execute("""CREATE TABLE IF NOT EXISTS crm_notes(id INTEGER PRIMARY KEY AUTOINCREMENT, customer_key TEXT NOT NULL, text TEXT NOT NULL, author TEXT DEFAULT '', created_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
+        c.execute("""CREATE TABLE IF NOT EXISTS crm_tasks(id INTEGER PRIMARY KEY AUTOINCREMENT, customer_key TEXT DEFAULT '', title TEXT NOT NULL, due_date TEXT DEFAULT '', done INTEGER DEFAULT 0, created_by TEXT DEFAULT '', created_at TEXT DEFAULT CURRENT_TIMESTAMP, done_at TEXT DEFAULT '')""")
+        c.execute("""CREATE TABLE IF NOT EXISTS crm_meta(customer_key TEXT PRIMARY KEY, tags TEXT DEFAULT '', birthday TEXT DEFAULT '', opt_out INTEGER DEFAULT 0, updated_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
+        c.execute("""CREATE TABLE IF NOT EXISTS crm_messages(id INTEGER PRIMARY KEY AUTOINCREMENT, customer_key TEXT NOT NULL, campaign TEXT DEFAULT '', kind TEXT DEFAULT '', text TEXT DEFAULT '', status TEXT DEFAULT 'sent', error TEXT DEFAULT '', created_by TEXT DEFAULT '', created_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
+        c.execute("CREATE INDEX IF NOT EXISTS idx_crm_msg_ck ON crm_messages(customer_key,created_at)")
+        c.execute("CREATE INDEX IF NOT EXISTS idx_crm_msg_cp ON crm_messages(campaign,status)")
         c.execute("""CREATE TABLE IF NOT EXISTS products(
             id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, source_name TEXT DEFAULT '', size TEXT DEFAULT '', price INTEGER NOT NULL DEFAULT 0,
             img TEXT DEFAULT '', out_of_stock INTEGER NOT NULL DEFAULT 0, category TEXT DEFAULT '',
@@ -533,6 +539,11 @@ def telegram_webhook(update: dict, x_telegram_bot_api_secret_token: str = Header
     chat_id=message['chat']['id']
     sender_id=str((message.get('from') or {}).get('id',''))
     is_admin=sender_id in admin_ids
+    _cmd=(message.get('text') or '').strip().lower().split(' ')[0].split('@')[0]
+    if sender_id.isdigit() and (message.get('chat') or {}).get('type')=='private' and _cmd in ('/stop','/unsubscribe','/subscribe'):
+        _crm_set_optout(sender_id,0 if _cmd=='/subscribe' else 1)
+        _aw(telegram_call('sendMessage',{'chat_id':chat_id,'text':('✅ Xabarlar yoqildi. / Рассылка включена. / Notifications are on.' if _cmd=='/subscribe' else '🔕 Xabarlar o‘chirildi. Qayta yoqish: /subscribe\n🔕 Рассылка отключена. Включить: /subscribe\n🔕 Notifications are off. Turn on: /subscribe')}))
+        return {'ok':True}
     caption=(message.get('caption') or '').strip()
     if message.get('photo') and is_admin and caption.startswith('/setimage '):
         try:
@@ -794,8 +805,8 @@ def list_orders(x_admin_key:str=Header(default='')):
 # ===== SORA FLOWERS CENTRAL ADMIN API =====
 ADMIN_ROLES={
  'owner': {'*'},
- 'administrator': {'dashboard','products','categories','orders','inventory','customers','reports','gift_cards','settings'},
- 'manager': {'dashboard','products','categories','orders','inventory','customers','reports'},
+ 'administrator': {'dashboard','products','categories','orders','inventory','customers','reports','gift_cards','settings','crm_send'},
+ 'manager': {'dashboard','products','categories','orders','inventory','customers','reports','crm_send'},
  'operator': {'dashboard','orders','customers'}
 }
 def _admin_token(payload:dict):
@@ -1158,6 +1169,313 @@ def admin_customers(x_admin_key:str=Header(default='')):
         except Exception: profile={}
         out.append({'telegram_user_id':r['telegram_user_id'],'profile':profile,'updated_at':r['updated_at'],'order_count':r['order_count']})
     return out
+
+# ===================== v9: CRM (mijozlar bazasi) =====================
+import datetime as _dt
+CRM_DEFAULTS={'vip_amount':1000000,'regular_orders':3,'new_days':30,'sleep_days':60,'care_from':7,'care_to':21,'birthday_days':7}
+CRM_SEGMENTS=['vip','regular','new','sleeping','no_orders','care','birthday']
+CRM_CANCELLED={'Bekor qilindi','cancelled'}
+CRM_SEND_CAP=150
+_CRM_DATE=re.compile(r'^\d{4}-\d{2}-\d{2}$')
+_CRM_BDAY=re.compile(r'^(?:\d{4}-)?(\d{2})-(\d{2})$')
+
+def _crm_cfg():
+    try: cur=_get_shop_settings().get('crm_settings',{})
+    except Exception: cur={}
+    cfg=dict(CRM_DEFAULTS)
+    if isinstance(cur,dict):
+        for k in CRM_DEFAULTS:
+            try:
+                if k in cur: cfg[k]=max(0,int(cur[k]))
+            except Exception: pass
+    return cfg
+
+def _crm_dt(s):
+    try: return _dt.datetime.strptime(str(s)[:19],'%Y-%m-%d %H:%M:%S')
+    except Exception: return None
+
+def _crm_bday_days(b,today):
+    m=_CRM_BDAY.match(str(b or ''))
+    if not m: return None
+    mo,da=int(m.group(1)),int(m.group(2))
+    for yr in (today.year,today.year+1):
+        try: d=_dt.date(yr,mo,da)
+        except ValueError: continue
+        if d>=today: return (d-today).days
+    return None
+
+def _tg_err(exc):
+    # Telegram xatosida URL (ichida bot tokeni) bo'lishi mumkin — logga faqat xavfsiz qismi yoziladi
+    resp=getattr(exc,'response',None)
+    if resp is not None:
+        try: d=resp.json().get('description','')
+        except Exception: d=''
+        return ('HTTP %s: %s'%(resp.status_code,d))[:160]
+    return (type(exc).__name__+': '+re.sub(r'bot\d+:[\w-]+','bot***',str(exc)))[:140]
+
+def _crm_build(c):
+    cfg=_crm_cfg(); now=_dt.datetime.utcnow(); today=(now+_dt.timedelta(hours=5)).date()
+    c.row_factory=sqlite3.Row
+    prof={}
+    for r in c.execute('SELECT telegram_user_id,profile_json FROM customers'):
+        try: p=json.loads(r['profile_json'] or '{}')
+        except Exception: p={}
+        prof[str(r['telegram_user_id'])]=p if isinstance(p,dict) else {}
+    meta={r['customer_key']:dict(r) for r in c.execute('SELECT * FROM crm_meta')}
+    care_sent={}
+    for r in c.execute("SELECT customer_key,MAX(created_at) m FROM crm_messages WHERE kind='care' AND status='sent' GROUP BY customer_key"): care_sent[r['customer_key']]=_crm_dt(r['m'])
+    cust={}
+    for o in c.execute('SELECT id,created_at,telegram_user_id,customer_name,phone,address,total,status,items_json,payment_method,payment_status,delivery_method FROM orders ORDER BY id'):
+        tg=str(o['telegram_user_id'] or '').strip()
+        k=tg if tg else 'p:'+re.sub(r'\D','',o['phone'] or '')
+        cust.setdefault(k,{'key':k,'telegram_id':tg if tg.isdigit() else '','orders':[]})['orders'].append(dict(o))
+    for tg in prof: cust.setdefault(tg,{'key':tg,'telegram_id':tg if tg.isdigit() else '','orders':[]})
+    out={}
+    for k,d in cust.items():
+        p=prof.get(k,{}); m=meta.get(k,{}); orders=d['orders']
+        valid=[o for o in orders if o['status'] not in CRM_CANCELLED]
+        la=orders[-1] if orders else None
+        name=((la or {}).get('customer_name') or p.get('name') or '').strip()
+        phone=((la or {}).get('phone') or p.get('phone') or '').strip()
+        spent=sum(int(o['total'] or 0) for o in valid)
+        first=_crm_dt(valid[0]['created_at']) if valid else None; last=_crm_dt(valid[-1]['created_at']) if valid else None
+        days_last=(now-last).days if last else None
+        fav=collections.Counter(); addrs=[]
+        for o in reversed(orders):
+            a=(o['address'] or '').strip()
+            if a and a not in addrs: addrs.append(a)
+        for a in (p.get('addresses') or []):
+            if isinstance(a,dict):
+                t=str(a.get('address','')).strip()
+                if t and t not in addrs: addrs.append(t)
+        for o in valid:
+            try:
+                for it in json.loads(o['items_json'] or '[]'): fav[str(it.get('name',''))]+=int(it.get('qty',1) or 1)
+            except Exception: pass
+        tags=[t for t in str(m.get('tags') or '').split(',') if t.strip()]
+        tl=[t.lower() for t in tags]; segs=[]
+        if spent>=cfg['vip_amount'] or 'vip' in tl: segs.append('vip')
+        if len(valid)>=cfg['regular_orders']: segs.append('regular')
+        if len(valid)==1 and days_last is not None and days_last<=cfg['new_days']: segs.append('new')
+        if valid and days_last>=cfg['sleep_days']: segs.append('sleeping')
+        if not valid: segs.append('no_orders')
+        cs=care_sent.get(k)
+        if any(o['status']=='Yetkazildi' and _crm_dt(o['created_at']) and cfg['care_from']<=(now-_crm_dt(o['created_at'])).days<=cfg['care_to'] for o in orders) and not (cs and (now-cs).days<14): segs.append('care')
+        bd=_crm_bday_days(m.get('birthday'),today)
+        if bd is not None and bd<=cfg['birthday_days']: segs.append('birthday')
+        out[k]={'key':k,'telegram_id':d['telegram_id'],'name':name,'phone':phone,'address':addrs[0] if addrs else '','addresses':addrs[:5],
+            'orders_count':len(valid),'spent':spent,'avg_check':int(spent/len(valid)) if valid else 0,
+            'first_at':first.strftime('%Y-%m-%d') if first else '','last_at':last.strftime('%Y-%m-%d') if last else '','days_since_last':days_last,
+            'segments':segs,'tags':tags,'birthday':m.get('birthday') or '','opt_out':bool(m.get('opt_out')),
+            'favorites':[{'name':n,'qty':q} for n,q in fav.most_common(3)],'_orders':orders}
+    return out
+
+def _crm_public(c):
+    return {k:v for k,v in c.items() if not k.startswith('_')}
+
+@app.get('/api/admin/crm/customers')
+def crm_customers(segment:str='all',q:str='',sort:str='last',x_admin_key:str=Header(default='')):
+    _admin_guard(x_admin_key,'customers')
+    with _connect() as c: allc=list(_crm_build(c).values())
+    counts={'all':len(allc)}
+    for s in CRM_SEGMENTS: counts[s]=sum(1 for x in allc if s in x['segments'])
+    items=allc if segment in ('','all') else [x for x in allc if segment in x['segments']]
+    ql=q.strip().lower()
+    if ql:
+        qd=re.sub(r'\D','',ql)
+        items=[x for x in items if ql in x['name'].lower() or (qd and qd in re.sub(r'\D','',x['phone'])) or ql in x['key'].lower() or any(ql in t.lower() for t in x['tags'])]
+    if sort=='spent': items.sort(key=lambda x:-x['spent'])
+    elif sort=='orders': items.sort(key=lambda x:(-x['orders_count'],-x['spent']))
+    elif sort=='name': items.sort(key=lambda x:x['name'].lower())
+    else: items.sort(key=lambda x:(x['last_at']=='',x['last_at']),reverse=False); items.sort(key=lambda x:x['last_at'],reverse=True)
+    return {'counts':counts,'total':len(items),'items':[_crm_public(x) for x in items[:500]]}
+
+@app.get('/api/admin/crm/customers/{key}')
+def crm_customer(key:str,x_admin_key:str=Header(default='')):
+    _admin_guard(x_admin_key,'customers')
+    with _connect() as c:
+        cu=_crm_build(c).get(key)
+        if not cu: raise HTTPException(404,'Mijoz topilmadi.')
+        c.row_factory=sqlite3.Row
+        notes=[dict(r) for r in c.execute('SELECT id,text,author,created_at FROM crm_notes WHERE customer_key=? ORDER BY id DESC LIMIT 100',(key,))]
+        tasks=[dict(r) for r in c.execute('SELECT id,title,due_date,done,created_at FROM crm_tasks WHERE customer_key=? ORDER BY done,due_date=\'\',due_date,id DESC LIMIT 100',(key,))]
+        msgs=[dict(r) for r in c.execute('SELECT id,kind,text,status,error,created_at FROM crm_messages WHERE customer_key=? ORDER BY id DESC LIMIT 30',(key,))]
+    orders=[]
+    for o in reversed(cu['_orders']):
+        try: items=json.loads(o['items_json'] or '[]')
+        except Exception: items=[]
+        orders.append({'id':o['id'],'created_at':o['created_at'],'status':o['status'],'total':o['total'],'payment_method':o['payment_method'],'payment_status':o['payment_status'],'delivery_method':o['delivery_method'],'items':items})
+    return {**_crm_public(cu),'orders':orders,'notes':notes,'tasks':tasks,'messages':msgs}
+
+@app.put('/api/admin/crm/customers/{key}')
+def crm_customer_update(key:str,payload:dict,x_admin_key:str=Header(default='')):
+    _admin_guard(x_admin_key,'customers')
+    sets={}
+    if 'tags' in payload:
+        raw=payload.get('tags')
+        if not isinstance(raw,list): raise HTTPException(400,'Teglar ro‘yxat bo‘lishi kerak.')
+        tags=[]
+        for t in raw:
+            t=re.sub(r'[,\n]',' ',str(t)).strip()[:24]
+            if t and t.lower() not in [x.lower() for x in tags]: tags.append(t)
+        if len(tags)>12: raise HTTPException(400,'Teglar 12 tadan oshmasin.')
+        sets['tags']=','.join(tags)
+    if 'birthday' in payload:
+        b=str(payload.get('birthday') or '').strip()
+        if b and not _CRM_BDAY.match(b): raise HTTPException(400,'Tug‘ilgan kun formati noto‘g‘ri (YYYY-OO-KK yoki OO-KK).')
+        sets['birthday']=b
+    if 'opt_out' in payload: sets['opt_out']=1 if payload.get('opt_out') else 0
+    if not sets: raise HTTPException(400,'O‘zgartirish yo‘q.')
+    with _connect() as c:
+        c.execute('INSERT OR IGNORE INTO crm_meta(customer_key) VALUES(?)',(key,))
+        c.execute('UPDATE crm_meta SET '+','.join(k+'=?' for k in sets)+',updated_at=CURRENT_TIMESTAMP WHERE customer_key=?',(*sets.values(),key))
+    return {'ok':True}
+
+def _crm_set_optout(uid,flag):
+    with _connect() as c:
+        c.execute('INSERT OR IGNORE INTO crm_meta(customer_key) VALUES(?)',(str(uid),))
+        c.execute('UPDATE crm_meta SET opt_out=?,updated_at=CURRENT_TIMESTAMP WHERE customer_key=?',(1 if flag else 0,str(uid)))
+
+@app.post('/api/admin/crm/customers/{key}/notes')
+def crm_note_add(key:str,payload:dict,x_admin_key:str=Header(default='')):
+    who=_admin_guard(x_admin_key,'customers')
+    text=str(payload.get('text','')).strip()
+    if not (1<=len(text)<=1000): raise HTTPException(400,'Izoh 1–1000 belgi bo‘lsin.')
+    with _connect() as c: cur=c.execute('INSERT INTO crm_notes(customer_key,text,author) VALUES(?,?,?)',(key,text,who['username']))
+    return {'ok':True,'id':cur.lastrowid}
+
+@app.delete('/api/admin/crm/notes/{note_id}')
+def crm_note_del(note_id:int,x_admin_key:str=Header(default='')):
+    _admin_guard(x_admin_key,'customers')
+    with _connect() as c: c.execute('DELETE FROM crm_notes WHERE id=?',(note_id,))
+    return {'ok':True}
+
+@app.get('/api/admin/crm/tasks')
+def crm_tasks(status:str='open',x_admin_key:str=Header(default='')):
+    _admin_guard(x_admin_key,'customers')
+    today=(_dt.datetime.utcnow()+_dt.timedelta(hours=5)).date().isoformat()
+    with _connect() as c:
+        names={k:v['name'] for k,v in _crm_build(c).items()}
+        c.row_factory=sqlite3.Row
+        w={'open':'WHERE done=0','done':'WHERE done=1'}.get(status,'')
+        rows=[dict(r) for r in c.execute('SELECT id,customer_key,title,due_date,done,created_at,done_at FROM crm_tasks '+w+" ORDER BY done,due_date='',due_date,id DESC LIMIT 500")]
+    for r in rows:
+        r['customer_name']=names.get(r['customer_key'],'') if r['customer_key'] else ''
+        r['overdue']=bool(not r['done'] and r['due_date'] and r['due_date']<today)
+        r['today']=bool(not r['done'] and r['due_date']==today)
+    return {'today':today,'items':rows}
+
+@app.post('/api/admin/crm/tasks')
+def crm_task_add(payload:dict,x_admin_key:str=Header(default='')):
+    who=_admin_guard(x_admin_key,'customers')
+    title=str(payload.get('title','')).strip()
+    if not (1<=len(title)<=200): raise HTTPException(400,'Vazifa matni 1–200 belgi bo‘lsin.')
+    due=str(payload.get('due_date') or '').strip()
+    if due and not _CRM_DATE.match(due): raise HTTPException(400,'Sana formati noto‘g‘ri.')
+    with _connect() as c: cur=c.execute('INSERT INTO crm_tasks(customer_key,title,due_date,created_by) VALUES(?,?,?,?)',(str(payload.get('customer_key') or ''),title,due,who['username']))
+    return {'ok':True,'id':cur.lastrowid}
+
+@app.put('/api/admin/crm/tasks/{task_id}')
+def crm_task_update(task_id:int,payload:dict,x_admin_key:str=Header(default='')):
+    _admin_guard(x_admin_key,'customers')
+    with _connect() as c:
+        if not c.execute('SELECT 1 FROM crm_tasks WHERE id=?',(task_id,)).fetchone(): raise HTTPException(404,'Vazifa topilmadi.')
+        if 'done' in payload: c.execute("UPDATE crm_tasks SET done=?,done_at=CASE WHEN ?=1 THEN CURRENT_TIMESTAMP ELSE '' END WHERE id=?",(1 if payload['done'] else 0,1 if payload['done'] else 0,task_id))
+        if 'title' in payload:
+            t=str(payload['title']).strip()
+            if not (1<=len(t)<=200): raise HTTPException(400,'Vazifa matni 1–200 belgi bo‘lsin.')
+            c.execute('UPDATE crm_tasks SET title=? WHERE id=?',(t,task_id))
+        if 'due_date' in payload:
+            d=str(payload['due_date'] or '').strip()
+            if d and not _CRM_DATE.match(d): raise HTTPException(400,'Sana formati noto‘g‘ri.')
+            c.execute('UPDATE crm_tasks SET due_date=? WHERE id=?',(d,task_id))
+    return {'ok':True}
+
+@app.delete('/api/admin/crm/tasks/{task_id}')
+def crm_task_del(task_id:int,x_admin_key:str=Header(default='')):
+    _admin_guard(x_admin_key,'customers')
+    with _connect() as c: c.execute('DELETE FROM crm_tasks WHERE id=?',(task_id,))
+    return {'ok':True}
+
+@app.get('/api/admin/crm/summary')
+def crm_summary(x_admin_key:str=Header(default='')):
+    _admin_guard(x_admin_key,'customers')
+    today=(_dt.datetime.utcnow()+_dt.timedelta(hours=5)).date().isoformat()
+    with _connect() as c:
+        allc=list(_crm_build(c).values())
+        t_open=c.execute('SELECT COUNT(*) FROM crm_tasks WHERE done=0').fetchone()[0]
+        t_over=c.execute("SELECT COUNT(*) FROM crm_tasks WHERE done=0 AND due_date<>'' AND due_date<?",(today,)).fetchone()[0]
+        t_today=c.execute('SELECT COUNT(*) FROM crm_tasks WHERE done=0 AND due_date=?',(today,)).fetchone()[0]
+        sent=c.execute("SELECT COUNT(*) FROM crm_messages WHERE status='sent' AND created_at>=datetime('now','-30 days')").fetchone()[0]
+    counts={'all':len(allc)}
+    for s in CRM_SEGMENTS: counts[s]=sum(1 for x in allc if s in x['segments'])
+    return {'counts':counts,'tasks_open':t_open,'tasks_overdue':t_over,'tasks_today':t_today,'messages_30d':sent,'opt_out':sum(1 for x in allc if x['opt_out'])}
+
+@app.get('/api/admin/crm/messages')
+def crm_messages(x_admin_key:str=Header(default='')):
+    _admin_guard(x_admin_key,'customers')
+    with _connect() as c:
+        names={k:v['name'] for k,v in _crm_build(c).items()}
+        c.row_factory=sqlite3.Row
+        rows=[dict(r) for r in c.execute('SELECT id,customer_key,campaign,kind,text,status,error,created_by,created_at FROM crm_messages ORDER BY id DESC LIMIT 100')]
+    for r in rows: r['customer_name']=names.get(r['customer_key'],'')
+    return {'items':rows}
+
+@app.get('/api/admin/crm/settings')
+def crm_settings_get(x_admin_key:str=Header(default='')):
+    _admin_guard(x_admin_key,'customers')
+    return _crm_cfg()
+
+@app.put('/api/admin/crm/settings')
+def crm_settings_put(payload:dict,x_admin_key:str=Header(default='')):
+    _admin_guard(x_admin_key,'settings')
+    cfg=_crm_cfg()
+    for k in CRM_DEFAULTS:
+        if k in payload:
+            try: v=int(payload[k])
+            except Exception: raise HTTPException(400,'Qiymatlar butun son bo‘lsin.')
+            if v<0 or v>100000000: raise HTTPException(400,'Qiymat chegaradan tashqarida.')
+            cfg[k]=v
+    with _connect() as c: c.execute('INSERT OR REPLACE INTO shop_settings(setting_key,setting_value) VALUES(?,?)',('crm_settings',json.dumps(cfg)))
+    return cfg
+
+@app.post('/api/admin/crm/send')
+def crm_send(payload:dict,x_admin_key:str=Header(default='')):
+    who=_admin_guard(x_admin_key,'crm_send')
+    text=str(payload.get('text','')).strip()
+    if not (1<=len(text)<=1000): raise HTTPException(400,'Xabar 1–1000 belgi bo‘lsin.')
+    kind=str(payload.get('kind','custom'))
+    if kind not in ('thanks','care','comeback','birthday','custom'): kind='custom'
+    dry=bool(payload.get('dry_run',False))
+    campaign=str(payload.get('campaign') or '').strip()[:64] or secrets.token_hex(6)
+    keys=payload.get('keys')
+    with _connect() as c: allc=list(_crm_build(c).values())
+    if isinstance(keys,list) and keys: cand=[x for x in allc if x['key'] in {str(k) for k in keys}]
+    else:
+        seg=str(payload.get('segment','all'))
+        if seg!='all' and seg not in CRM_SEGMENTS: raise HTTPException(400,'Segment noto‘g‘ri.')
+        cand=allc if seg=='all' else [x for x in allc if seg in x['segments']]
+    no_tg=sum(1 for x in cand if not x['telegram_id']); opt=sum(1 for x in cand if x['opt_out'] and x['telegram_id'])
+    elig=[x for x in cand if x['telegram_id'] and not x['opt_out']]
+    with _connect() as c: already={r[0] for r in c.execute("SELECT customer_key FROM crm_messages WHERE campaign=?",(campaign,))}
+    todo=[x for x in elig if x['key'] not in already]; batch=todo[:CRM_SEND_CAP]
+    info={'campaign':campaign,'candidates':len(cand),'skipped_no_telegram':no_tg,'skipped_opt_out':opt,'already_sent':len(elig)-len(todo),'will_send':len(batch),'remaining_after':len(todo)-len(batch),'sample':[x['name'] or x['key'] for x in batch[:5]]}
+    if dry: return {'dry_run':True,**info}
+    if not batch: return {'dry_run':False,**info,'sent':0,'failed':0}
+    if _rl_count('crmsend:'+who['username'],3600)>=12: raise HTTPException(429,'Soatiga 12 martadan ko‘p yuborib bo‘lmaydi. Birozdan keyin urinib ko‘ring.')
+    _rl_add('crmsend:'+who['username'])
+    sent=failed=0; errs=[]
+    for x in batch:
+        first=(x['name'].split() or ['do‘stim'])[0]
+        msg=text.replace('{ism}',first)+'\n\n— Sora Flowers\nXabarlarni to‘xtatish: /stop'
+        try:
+            _aw(telegram_call('sendMessage',{'chat_id':int(x['telegram_id']),'text':msg[:4000]})); st,er='sent',''; sent+=1
+        except Exception as exc:
+            st,er='failed',_tg_err(exc); failed+=1
+            if len(errs)<3 and er not in errs: errs.append(er)
+        with _connect() as c: c.execute('INSERT INTO crm_messages(customer_key,campaign,kind,text,status,error,created_by) VALUES(?,?,?,?,?,?,?)',(x['key'],campaign,kind,msg[:1000],st,er,who['username']))
+        time.sleep(0.05)
+    return {'dry_run':False,**info,'sent':sent,'failed':failed,'errors':errs}
 
 @app.get('/api/admin/reports')
 def admin_reports(x_admin_key:str=Header(default='')):

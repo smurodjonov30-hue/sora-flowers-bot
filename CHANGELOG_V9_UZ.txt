@@ -1,0 +1,35 @@
+SORA FLOWERS v9.0 — CRM (MIJOZLAR BAZASI)
+
+Admin panel > "Mijozlar · CRM" (oldingi oddiy mijozlar ro'yxati o'rniga).
+
+1) MIJOZ KARTOCHKASI VA BUYURTMA TARIXI
+- Mijozlar buyurtmalardan avtomatik yig'iladi (Telegram ID bo'yicha; Telegramsiz buyurtmalar telefon raqami bo'yicha).
+  Mini appda profil saqlagan, lekin hali xarid qilmagan mijozlar ham ko'rinadi.
+- Kartochka: jami xarid, buyurtmalar soni, o'rtacha chek, oxirgi buyurtma, sevimli gullar, manzillar, to'liq buyurtmalar tarixi,
+  teglar (masalan "Atirgul"), tug'ilgan kun, izohlar, vazifalar, yuborilgan xabarlar. Bekor qilingan buyurtmalar xaridga hisoblanmaydi.
+- Qidiruv (ism, telefon, teg, ID) va saralash (oxirgi buyurtma, jami xarid, buyurtmalar soni, ism).
+
+2) SEGMENTLAR (avtomatik, chegaralarini ⚙ Sozlamalar'dan o'zgartirasiz)
+- ⭐ VIP: jami xarid 1 000 000 soʻmdan ko'p yoki "VIP" tegi bor. 🔁 Doimiy: 3+ buyurtma. Yangi: 1 buyurtma, oxirgi 30 kunda.
+- Uxlab qolgan: 60+ kun buyurtma yo'q. Xarid yo'q: profili bor, buyurtmasi yo'q.
+- 🌿 Eslatma kerak: yetkazilganiga 7–21 kun bo'lgan (sug'orish eslatmasi uchun); yuborilgach 14 kun chiqib turadi.
+- 🎂 Tug'ilgan kun: 7 kun ichida.
+
+3) VAZIFALAR VA ESLATMALAR
+- Mijozga yoki umumiy vazifa, muddat bilan. "Muddati o'tgan / Bugun / Kelgusi / Muddatsiz / Bajarilgan" guruhlari.
+- Dashboard'da CRM banneri, menyuda bugungi/muddati o'tgan vazifalar belgisi.
+
+4) TELEGRAM ORQALI XABAR
+- Shablonlar: Rahmat, Sug'orish eslatmasi, Qaytib keling, Tug'ilgan kun, yoki o'z matningiz. {ism} — mijoz ismi.
+- "Tekshirish" (kimga necha xabar ketishini ko'rsatadi), tasdiqlash oynasi, bitta mijozga yoki segmentga yuborish.
+- Bir bosishda 150 tagacha; qolganlari uchun yana "Yuborish" bosiladi (kampaniya takror yubormaydi, xato berganlarga ham qayta urinmaydi).
+- Xabar oxiriga "Xabarlarni to'xtatish: /stop" qo'shiladi. Mijoz botga /stop yozsa xabarlar o'chadi, /subscribe bilan qaytadi.
+  Admin kartochkada ham 🔕 belgilashi mumkin. Opt-out qilganlarga va Telegramsizlarga yuborilmaydi.
+- Xato sabablari (masalan "bot bloklangan") ko'rinadi; bot tokeni logga YOZILMAYDI.
+- Ruxsat: xabar yuborish faqat owner / administrator / manager. Operator mijozlarni ko'radi, izoh va vazifa yozadi.
+  CRM sozlamalarini faqat owner / administrator o'zgartiradi. Soatiga 12 martagacha yuborish.
+
+ESLATMA
+- Telegram bot faqat u bilan avval muloqot qilgan (botni ochgan) mijozga yoza oladi. Boshqalarga "Forbidden" xatosi chiqadi, bu normal.
+- Avtomatik (o'zi yuboradigan) eslatma yo'q: Render bepul rejada server uxlab qoladi. "Eslatma kerak" segmentiga siz bir bosishda yuborasiz.
+- Yangi jadvallar (crm_notes, crm_tasks, crm_meta, crm_messages) server ishga tushganda avtomatik yaratiladi. Eski ma'lumotlarga tegilmaydi.
