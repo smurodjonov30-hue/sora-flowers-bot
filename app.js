@@ -294,6 +294,13 @@ function sfSupportPage(){
  '<a class="sf-operator-card" href="https://t.me/Msardor01" target="_blank" rel="noopener"><span class="sf-operator-avatar">✉</span><span><b>Telegram operator</b><small>@Msardor01 · Profilni ochish ↗</small></span></a>'+
  '<a class="pri sf-link" href="https://t.me/Msardor01" target="_blank" rel="noopener">Telegram operatorga yozish ↗</a></main>'+dock(Object.values(cart).reduce((a,b)=>a+b,0));
 }
+function info(){
+ return '<section class="info"><h3>SORA FLOWERS</h3>'+
+  '<p>📍 '+esc(S.addr||'Toshkent shahri')+'</p>'+
+  '<p>🕘 Ish vaqti: '+esc(S.hours||'09:00–20:00')+'</p>'+
+  '<p><a href="https://t.me/sora_flowers_bot" target="_blank" rel="noopener">Telegram: @sora_flowers_bot</a></p>'+
+  '<p>Gullar va o‘simliklar — uyingiz va ofisingiz uchun.</p></section>';
+}
 function shop(){
  if(view==="co") return checkout();
  if(view==="profile") return sfProfilePage();
