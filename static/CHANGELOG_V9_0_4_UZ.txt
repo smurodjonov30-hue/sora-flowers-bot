@@ -1,0 +1,36 @@
+SORA FLOWERS — v9.0.4
+Sana: 2026-12-09
+
+YANGI TUZATISHLAR
+- Mini App umumiy API timeout 45 soniyadan 20 soniyaga qisqartirildi; katalog sozlamalari 12 soniya, buyurtmalar 25 soniya.
+- Savat/profil sinxronizatsiyasi PUT so'rovlari keepalive bilan yuboriladi; pagehide paytidagi navbatdagi saqlash xavfi kamaytirildi.
+- Dratsena — turli ko'rinishlar mahsulotiga yetishmayotgan parvarish maydonlari qo'shildi.
+- Mini App JSON ma'lumot bloki script yopilishiga olib keluvchi '<' belgilaridan xavfsizlashtirildi.
+- i18n PH lug'atiga 'Savatga qoʻshish' UZ/RU/EN tarjimasi qo'shildi.
+- Mini App CSS'dagi ishlatilmaydigan dark palette override olib tashlandi.
+- Takroriy body padding-bottom va prefers-reduced-motion override'lari soddalashtirildi.
+
+AVVALDAN TUZATILGAN / QAYTA TEKSHIRILGAN BANDLAR
+- BASE bo'sh emas; document.documentElement.outerHTML qiymatini oladi.
+- shop/render/checkout funksiyalari takroran e'lon qilinmagan.
+- sfCard send() chaqirilishidan oldin e'lon qilingan.
+- sfLoadCatalog tanlangan mahsulot indeksini tozalaydi; server img:null bo'lsa eski rasmni qoldirmaydi.
+- IMGSRC javascript: URL'larini rad etadi, HTTP(S) va lokal rasm URL'larini qabul qiladi.
+- SF_API error handler'dan oldin e'lon qilingan.
+- Admin loadProof eski object URL'ni yangisini yaratishdan oldin va drawer yopilganda bekor qiladi.
+- Admin PUT partial update: yangi rasm berilmasa serverdagi mavjud rasm saqlanadi; base64 rasm server fayliga o'tkaziladi.
+- stockBadge default threshold 3; karta raqami format tekshiruvi; profil merge pending holatini hisobga oladi.
+- AudioContext yopiladi; pay filter global window.__payFilter ishlatilmaydi.
+- Xarita qayta ochilganda mavjud Leaflet instance invalidateSize qiladi.
+- Admin API array va {items:[]} formatlarini qabul qiladi; items_json string yoki array bo'lishi mumkin.
+- CRM dry_run boolean; CR.text tab almashganda saqlanadi; kichik summalar to'liq ko'rsatiladi.
+- WMO 56/57/66/67 kodlari mavjud; GPS 1/2/3 xatolari ajratilgan.
+- Buyurtma retry tugmasi; admin owner rol cheklovi serverda ham tekshiriladi; Gift Card tarixi pagination.
+- Admin rasm 15 MB limit bilan tekshiriladi; load(silent) xatoda xabar va retry ko'rsatadi.
+- Kategoriyalar Promise.allSettled bilan mustaqil yuklanadi; CATS Set orqali dedupe qilinadi.
+- Product form XSS uchun esc() ishlatadi; 0 narx ruxsat etilgan; Nominatim navbati 1.1s.
+
+EHTIYOTKORLIK
+- i18n CAT ichidagi 18 ta qo'shimcha nom o'chirilmadi: ular eski yoki serverdagi mavjud katalog yozuvlariga tegishli bo'lishi mumkin. O'chirish tarjima mosligini buzishi mumkin.
+- Browser sessionStorage login sessiyasi xavfsizlik uchun saqlab qolindi.
+- Real Telegram/Render production, haqiqiy to'lov va buyurtma oqimi deploy muhitida alohida sinovdan o'tkazilishi kerak.
