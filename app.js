@@ -1,11 +1,13 @@
 
-const BASE="";
-const IMGSRC=u=>String(u||"");
+const BASE=document.documentElement.outerHTML;
+const SF_API = "https://sora-flowers-bot.onrender.com";
+const IMGSRC=u=>{const v=String(u||"").trim();return (/^https?:\/\//i.test(v)||(v.startsWith("/")&&!v.startsWith("//"))||/^data:image\/(?:png|jpeg|jpg|webp|gif);base64,/i.test(v))?v:""};
 document.addEventListener("error",e=>{const t=e.target;if(t&&t.tagName==="IMG"&&!t.dataset.fb){t.dataset.fb="1";const s=t.getAttribute("src")||"";if(s.startsWith("/"))t.src=SF_API+s}},true);
-(()=>{const f=window.fetch.bind(window);window.fetch=(u,o)=>{o=o||{};if(o.signal)return f(u,o);const c=new AbortController(),t=setTimeout(()=>c.abort(),45000);return f(u,{...o,signal:c.signal}).catch(e=>{if(e&&e.name==="AbortError")throw new Error("Server javob bermadi (uyg‘onayotgan bo‘lishi mumkin). Qayta urinib ko‘ring.");throw e}).finally(()=>clearTimeout(t))}})();
+(()=>{const f=window.fetch.bind(window);window.fetch=(u,o={})=>{const timeout=Number(o.timeoutMs)||(/\/api\/products|\/api\/categories|\/api\/shop-settings/.test(String(u))?12000:(/\/api\/orders/.test(String(u))?25000:20000));const opts={...o};delete opts.timeoutMs;if(opts.signal)return f(u,opts);const c=new AbortController(),t=setTimeout(()=>c.abort(),timeout);return f(u,{...opts,signal:c.signal}).catch(e=>{if(e&&e.name==="AbortError")throw new Error("Server javob bermadi. Internet yoki server holatini tekshirib, qayta urinib ko‘ring.");throw e}).finally(()=>clearTimeout(t))}})();
 
 let S;try{S=JSON.parse(document.getElementById("data").textContent)}catch(e){S={}}
-S.items=S.items||[];S.tg=S.tg||"";S.addr=S.addr||"Chorsu bozori, Beruniy koʻchasi, Shayxontohur tumani, Toshkent";S.hours=S.hours||"09:00–20:00";
+S.items=S.items||[];S.tg=S.tg||"";
+let sfCard={number:"",holder:""};S.addr=S.addr||"Chorsu bozori, Beruniy koʻchasi, Shayxontohur tumani, Toshkent";S.hours=S.hours||"09:00–20:00";
 
 // Telegram Mini App bootstrap
 const tgApp = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
@@ -19,13 +21,13 @@ const $=s=>document.querySelector(s);
 const fmt=n=>Number(n||0).toLocaleString("ru-RU")+" soʻm";
 const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const total=()=>Object.keys(cart).reduce((a,i)=>a+S.items[i].price*cart[i],0);
-function toast(m){const t=$("#t");t.textContent=m;t.style.display="block";setTimeout(()=>t.style.display="none",2800)}
+let sfToastTimer=0;function toast(m){const t=$("#t");if(!t)return;clearTimeout(sfToastTimer);t.textContent=m;t.style.display="block";sfToastTimer=setTimeout(()=>{t.style.display="none"},2800)}
 const CATS=["Gulli","Orxideya","Bargli","Palma","Sukkulent"];let sfDeliveryFees={standard:20000,express:30000,bts:43750},sfDeliveryLabels={standard:"Standard",express:"Tezkor",bts:"BTS pochta"};
 const IMG=x=>x.img?'<img src="'+esc(IMGSRC(x.img))+'" alt="'+esc(x.name)+'" loading="lazy" decoding="async">':'<div class="ph">🌿</div>';
-const P={search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',bag:'<path d="M6 8h12l-1 12H7z"/><path d="M9 8a3 3 0 0 1 6 0"/>',pin:'<path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',heart:'<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',leaf:'<path d="M5 19c0-8 5-13 14-14 0 9-5 14-13 14z"/><path d="M5 19c3-5 6-7 9-8"/>',home:'<path d="M4 11l8-7 8 7v9H4z"/>',cart:'<path d="M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 1.9-1.4L22 8H6"/><circle cx="10" cy="21" r="1"/><circle cx="18" cy="21" r="1"/>',plus:'<path d="M12 5v14M5 12h14"/>'};
+const P={search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',bag:'<path d="M6 8h12l-1 12H7z"/><path d="M9 8a3 3 0 0 1 6 0"/>',pin:'<path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',heart:'<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',leaf:'<path d="M5 19c0-8 5-13 14-14 0 9-5 14-13 14z"/><path d="M5 19c3-5 6-7 9-8"/>',home:'<path d="M4 11l8-7 8 7v9H4z"/>',cart:'<path d="M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 1.9-1.4L22 8H6"/><circle cx="10" cy="21" r="1"/><circle cx="18" cy="21" r="1"/>',plus:'<path d="M12 5v14M5 12h14"/>',user:'<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.4 3.1-5.2 7-5.2s6.2 1.8 7 5.2"/>',phone:'<path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 11.2 19a19.4 19.4 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7l.5 2.8a2 2 0 0 1-.6 1.7L7.7 9.5a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 1.7-.6l2.8.5a2 2 0 0 1 1.5 2.8z"/>'};
 const ic=n=>'<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+P[n]+'</svg>';
-function card(x,i,n){const q=cart[i]||0,ok=x.price&&!x.out&&!canEdit,dn=flash===i;
- return '<article class="card'+(x.out?' out':'')+'" data-a="open" data-i="'+i+'" style="animation-delay:'+Math.min(n*.05,.4)+'s"><div class="im">'+IMG(x)+(x.out?'<i class="tag">Tugagan</i>':'')+(canEdit?'<span class="ed2">✎</span>':'<button class="hr'+(fav[i]?' on':'')+'" data-a="h" data-i="'+i+'" aria-label="Sevimli">'+ic('heart')+'</button>')+'</div><div class="in"><h3>'+esc(x.name||'Yangi gul')+'</h3><small>'+esc(x.cat||'')+'</small><div class="ft"><span class="pr">'+(x.price?fmt(x.price):'<span class="mu">Narxi tez orada</span>')+'</span>'+(ok?'<button class="add'+(dn?' done':'')+'" data-a="p" data-i="'+i+'" aria-label="Savatga">'+(dn?ic('check'):q?q:ic('plus'))+'</button>':'')+'</div></div></article>'}
+function card(x,i,n){const q=cart[i]||0,ok=x.price!==null&&x.price!==undefined&&!x.out&&!canEdit,dn=flash===i;
+ return '<article class="card'+(x.out?' out':'')+'" data-a="open" data-i="'+i+'" style="animation-delay:'+Math.min(n*.05,.4)+'s"><div class="im">'+IMG(x)+(x.out?'<i class="tag">Tugagan</i>':'')+(canEdit?'<span class="ed2">✎</span>':'<button class="hr'+(fav[i]?' on':'')+'" data-a="h" data-i="'+i+'" aria-label="Sevimli">'+ic('heart')+'</button>')+'</div><div class="in"><h3>'+esc(x.name||'Yangi gul')+'</h3><small>'+esc(x.cat||'')+'</small><div class="ft"><span class="pr">'+(x.price!==null&&x.price!==undefined?fmt(x.price):'<span class="mu">Narxi tez orada</span>')+'</span>'+(ok?'<button class="add'+(dn?' done':'')+'" data-a="p" data-i="'+i+'" aria-label="Savatga">'+(dn?ic('check'):q?q:ic('plus'))+'</button>':'')+'</div></div></article>'}
 function vis(){const k=qs.toLowerCase();return S.items.map((x,i)=>[x,i]).filter(a=>(canEdit||a[0].name)&&(!flt||(flt==="♥"?fav[a[1]]:a[0].cat===flt))&&(!k||(a[0].name||"").toLowerCase().includes(k)))}
 function gridH(){const L=vis();return L.length?'<div class="grid">'+L.map((a,n)=>card(a[0],a[1],n)).join("")+'</div>':'<p class="empty">Hech narsa topilmadi</p>'}
 function go(t){if(t==="top")scrollTo({top:0,behavior:"smooth"});else{const e=t==="info"?$(".info"):$("#cat");if(e)e.scrollIntoView({behavior:"smooth",block:"start"})}}
@@ -48,7 +50,7 @@ function sheetEdit(x,i){const k=' data-i="'+i+'" data-k=',L=t=>'<label class="lb
 const LT=["Soya","Yarim soya","Sochilgan nur","Yorugʻ joy","Toʻgʻri quyosh"],DF=["Oson","Oʻrta","Murakkab"];
 const sp=s=>{const m=String(s||"").trim().match(/^([\d–\-.,]+)\s*(.*)$/);return m?[m[1],m[2]]:[String(s||""),""]};
 const dots=(n,m,c)=>'<div class="dots '+(c||'')+'">'+Array.from({length:m},(_,k)=>'<i class="'+(k<n?'on':'')+'"></i>').join("")+'</div>';
-function page(x,i){const q=cart[i]||0,ok=x.price&&!x.out,lt=+x.lt||0,df=+x.df||0,w=sp(x.wt),t=sp(x.tp),wn=parseInt(x.wt)||0,dr=wn?(wn<=5?4:wn<=7?3:wn<=10?2:1):0,s0=' style="min-height:0"';
+function page(x,i){const q=cart[i]||0,ok=x.price!==null&&x.price!==undefined&&!x.out,lt=+x.lt||0,df=+x.df||0,w=sp(x.wt),t=sp(x.tp),wn=parseInt(x.wt)||0,dr=wn?(wn<=5?4:wn<=7?3:wn<=10?2:1):0,s0=' style="min-height:0"';
  let pics=Array.isArray(x.gallery)?x.gallery.filter(Boolean):[];let visual=pics.length>1?'<div class="photo-grid">'+pics.map((p,j)=>'<img src="'+esc(IMGSRC(p))+'" alt="'+esc(x.name)+' — '+(j+1)+'" loading="lazy">').join('')+'</div>':IMG(x);let b='<div class="b hero w2"><div class="promo-head"><b>SORA FLOWERS</b><span>Tabiat go‘zalligi sizning uyingizda</span></div>'+visual+'<div class="promo-foot">SIFATLI GULLAR SIZ UCHUN · @sora_flowers</div></div>'; 
  if(x.desc)b+='<div class="b w2"'+s0+'><span class="kk">Tavsif</span><p style="margin:4px 0 0;line-height:1.5;opacity:.88">'+esc(x.desc)+'</p></div>';
  if(x.wt)b+='<div class="b"><span class="kk">Sugʻorish</span><div class="bg">'+esc(w[0])+'<small>'+esc(w[1])+'</small></div>'+dots(dr,4,'pe')+'<span class="cp">Tuproq yuzasi qurigach</span></div>';
@@ -57,37 +59,8 @@ function page(x,i){const q=cart[i]||0,ok=x.price&&!x.out,lt=+x.lt||0,df=+x.df||0
  if(df)b+='<div class="b"><span class="kk">Parvarish</span><div class="bg" style="font-size:34px">'+DF[df-1]+'</div>'+dots(df,3,'pe')+'<span class="cp">Qiyinlik darajasi</span></div>';
  if(x.tx!==undefined)b+='<div class="b w2"'+s0+'><span class="kk">Xavfsizlik</span><div class="bg" style="font-size:28px">'+(x.tx?'Ehtiyot boʻling':'Xavfsiz')+'</div><span class="cp" style="margin-top:2px">'+(x.tx?'Sharbati zaharli boʻlishi mumkin: bolalar va uy hayvonlaridan uzoqroq tuting.':'Odatda bolalar va uy hayvonlari uchun xavfsiz hisoblanadi.')+'</span></div>';
  if(x.size)b+='<div class="b w2"'+s0+'><span class="kk">Tuvak oʻlchami</span><div class="bg" style="font-size:28px">'+esc(x.size)+'</div></div>';
- return '<div class="pg"><div class="pgt"><button class="gb" data-a="close" aria-label="Orqaga">←</button><button class="gb'+(fav[i]?' on':'')+'" data-a="h" data-i="'+i+'" aria-label="Sevimli">'+ic('heart')+'</button></div><span class="kk">Sora Flowers'+(x.cat?' · '+esc(x.cat):'')+'</span><h1 class="pn">'+esc(x.name)+'<em>.</em></h1><div class="bn">'+b+'</div><div class="pgb"><b>'+(x.price?fmt(x.price):'Narxi tez orada')+'</b>'+(ok?(q?'<div class="qty"><button data-a="m" data-i="'+i+'">−</button><b>'+q+'</b><button data-a="p" data-i="'+i+'">+</button></div>':'<button class="pri" data-a="p" data-i="'+i+'">Savatga qoʻshish</button>'):'')+'</div></div>'}
+ return '<div class="pg"><div class="pgt"><button class="gb" data-a="close" aria-label="Orqaga">←</button><button class="gb'+(fav[i]?' on':'')+'" data-a="h" data-i="'+i+'" aria-label="Sevimli">'+ic('heart')+'</button></div><span class="kk">Sora Flowers'+(x.cat?' · '+esc(x.cat):'')+'</span><h1 class="pn">'+esc(x.name)+'<em>.</em></h1><div class="bn">'+b+'</div><div class="pgb"><b>'+(x.price!==null&&x.price!==undefined?fmt(x.price):'Narxi tez orada')+'</b>'+(ok?(q?'<div class="qty"><button data-a="m" data-i="'+i+'">−</button><b>'+q+'</b><button data-a="p" data-i="'+i+'">+</button></div>':'<button class="pri" data-a="p" data-i="'+i+'">Savatga qoʻshish</button>'):'')+'</div></div>'}
 function sheet(){const x=S.items[sel];if(!x)return"";return canEdit?sheetEdit(x,sel):page(x,sel)}
-function shop(){
- if(view==="co")return checkout();
- const all=S.items.map((x,i)=>[x,i]).filter(a=>canEdit||a[0].name);
- if(!all.length)return '<p class="empty">Tez orada gullar qoʻshiladi</p>'+info();
- const n=Object.values(cart).reduce((a,b)=>a+b,0),cs=CATS.filter(c=>all.some(a=>a[0].cat===c));
- let h='';
- if(!canEdit)h+='<div class="qa"><button data-a="go" data-t="cat">'+ic('leaf')+'<span>Katalog</span></button><button data-a="co">'+ic('bag')+'<span>Savat'+(n?' · '+n:'')+'</span></button><button data-a="go" data-t="info">'+ic('pin')+'<span>Manzil</span></button><button data-a="go" data-t="info">'+ic('clock')+'<span>'+esc(S.hours)+'</span></button></div>';
- if(sr)h+='<div class="srch">'+ic('search')+'<input data-q="" id="qi" placeholder="Gul nomini qidiring" value="'+esc(qs)+'"></div>';
- if(canEdit)h+='<p class="hint" style="text-align:center;margin:6px 0 0">Gulni bosib nom, narx va sharhini oʻzgartiring</p>';
- const feat=all.filter(a=>a[0].name&&!a[0].out&&a[0].img).slice(0,6);
- if(!canEdit&&!qs&&!flt&&feat.length)h+='<div class="sec"><h2>Yangi va mashhur</h2></div><div class="sf-featured-grid">'+feat.map((a,k)=>card(a[0],a[1],k)).join("")+'</div>';
- h+='<div class="sec" id="cat"><h2>Barcha gullar</h2></div><div class="seg">'+['',...cs,'♥'].map(c=>'<button class="'+(flt===c?'on':'')+'" data-a="f" data-c="'+c+'">'+(c===''?'Barchasi':c==='♥'?'♥ Sevimli':c)+'</button>').join("")+'</div><div id="gw">'+gridH()+'</div>';
- if(canEdit)h+='<div style="text-align:center"><button class="ghost" data-a="new">+ Yangi gul</button></div>';
- h+=info();
- if(sel<0)h+=canEdit?'<div class="bar"><span>Oʻzgarishlar</span><button class="pri" data-a="save">'+(window.claude?'Saqlash va eʼlon qilish':'Yangi faylni yuklab olish')+'</button></div>':dock(n);
- return h+sheet()}
-function info(){
- if(canEdit)return '<section class="info"><h3>Manzil va ish vaqti</h3><label class="lb">Manzil</label><input data-s="addr" value="'+esc(S.addr)+'"><label class="lb">Ish vaqti</label><input data-s="hours" value="'+esc(S.hours)+'"><label class="lb">Buyurtmalar keladigan Telegram (@username)</label><input data-s="tg" placeholder="@username" value="'+esc(S.tg)+'"></section>';
- return '<section class="info"><h3>Manzil va ish vaqti</h3><p>📍 '+esc(S.addr)+'</p><p>🕘 '+esc(S.hours)+'</p><div class="maps"><a class="pri" href="https://www.google.com/maps?q=41.32667,69.235" target="_blank" rel="noopener">Google Xarita</a><a class="ghost" href="https://yandex.com/maps/?pt=69.235,41.32667&amp;z=17&amp;l=map" target="_blank" rel="noopener">Yandex Xarita</a></div></section>'}
-function checkout(){
- const ks=Object.keys(cart),n=ks.reduce((a,k)=>a+cart[k],0);
- let h='<div class="pad" style="padding-top:calc(16px + env(safe-area-inset-top,0px))"><h2>Savatcha</h2>';
- if(!ks.length)return h+'<p class="empty" style="padding:30px 0">Savatchangiz hozircha boʻsh</p><div style="text-align:center"><button class="pri" data-a="home">Katalogga oʻtish</button></div></div>'+dock(0);
- ks.forEach(i=>{const x=S.items[i];h+='<div class="ci"><div class="cim">'+IMG(x)+'</div><div class="cin"><b>'+esc(x.name)+'</b><span class="mu">'+fmt(x.price)+'</span></div><div class="qty"><button data-a="m" data-i="'+i+'">−</button><b>'+cart[i]+'</b><button data-a="p" data-i="'+i+'">+</button></div></div>'});
- h+='<div class="row"><span>Jami</span><b>'+fmt(total())+'</b></div><div style="height:10px"></div>';
- h+=[["n","Ismingiz","text"],["p","Telefon raqam","tel"],["a","Manzil (Toshkent)","text"],["t","Yetkazish vaqti (ixtiyoriy)","text"]].map(f=>'<input data-f="'+f[0]+'" placeholder="'+f[1]+'" type="'+f[2]+'" value="'+esc(F[f[0]])+'" '+(f[0]==="n"||f[0]==="p"||f[0]==="a"?'required':'')+'>').join("");
- h+='<label class="lb" style="display:block;margin:14px 0 7px">Toʻlov usuli</label><select data-f="pay" style="width:100%;padding:14px;border:1px solid var(--bd);border-radius:14px;background:var(--cd);color:var(--tx);font:inherit"><option value="cash"'+((F.pay||"cash")==="cash"?' selected':'')+'>Naqd pul — yetkazilganda</option><option value="payme" disabled>Payme — tez orada ulanadi</option><option value="click" disabled>Click — tez orada ulanadi</option></select>';
- return h+'<button class="pri big" data-a="send">Buyurtmani yuborish</button><p class="mu" style="font-size:13px;text-align:center">Hozircha buyurtma Telegram orqali yuboriladi. Payme va Click xavfsiz server integratsiyasi tayyor boʻlgach faollashtiriladi.</p></div>'+dock(n)}
-
 /* Geocoding adapter: isolated so Nominatim can later be swapped for another provider. */
 const SoraGeocoder = (() => {
  let lastRequestAt = 0, queue = Promise.resolve();
@@ -125,7 +98,8 @@ function sfSetAddress(address, lat, lng, containerId){
  if(status)status.textContent=address?'Manzil aniqlandi':'Koordinata saqlandi';
 }
 function sfInitMap(containerId){
- const el=document.getElementById(containerId); if(!el||!window.L||el.dataset.ready==="1")return;
+ const el=document.getElementById(containerId); if(!el||!window.L)return;
+ if(el._sfMap){setTimeout(()=>el._sfMap.invalidateSize(),180);return;}
  el.dataset.ready="1";
  const center=[Number(F.lat)||41.3111,Number(F.lng)||69.2797];
  const map=L.map(el,{maxBounds:SF_TASHKENT_BOUNDS,maxBoundsViscosity:.85,minZoom:10,maxZoom:19}).setView(center,Number(F.lat)&&Number(F.lng)?16:12);
@@ -164,19 +138,14 @@ async function sfMapLocate(containerId){
  const prefix=containerId==='sf-address-map'?'sf-address':'sf-check';const status=document.getElementById(prefix+'-status');const el=document.getElementById(containerId);
  if(!navigator.geolocation){if(status)status.textContent='Bu qurilmada joylashuv mavjud emas';return;}
  if(status)status.textContent='Joylashuv aniqlanmoqda…';
- navigator.geolocation.getCurrentPosition(async pos=>{const lat=pos.coords.latitude,lng=pos.coords.longitude;if(el&&el._sfMap){el._sfMap.setView([lat,lng],17);await el._sfPut(lat,lng,true);}},()=>{if(status)status.textContent='Joylashuvga ruxsat berilmadi. Xaritadan belgilang.';},{enableHighAccuracy:true,timeout:12000,maximumAge:30000});
+ navigator.geolocation.getCurrentPosition(async pos=>{const lat=pos.coords.latitude,lng=pos.coords.longitude;if(el&&el._sfMap){el._sfMap.setView([lat,lng],17);await el._sfPut(lat,lng,true);}},err=>{if(!status)return;const messages={1:'Joylashuvga ruxsat berilmadi. Brauzer sozlamalaridan ruxsat bering.',2:'Joylashuv aniqlanmadi. GPS yoki internetni tekshiring.',3:'Joylashuvni aniqlash vaqti tugadi. Qayta urinib ko‘ring.'};status.textContent=(messages[err&&err.code]||'Joylashuvni aniqlashda xatolik yuz berdi.')+' Xaritadan ham belgilashingiz mumkin.';},{enableHighAccuracy:true,timeout:12000,maximumAge:30000});
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-sf-map-action]');if(!b)return;const id=b.dataset.map;if(b.dataset.sfMapAction==='search')sfMapSearch(id);if(b.dataset.sfMapAction==='locate')sfMapLocate(id);});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('#sf-address-search,#sf-check-search')){e.preventDefault();sfMapSearch(e.target.id==='sf-address-search'?'sf-address-map':'sf-check-map');}});
 
-function render(){
- const y=scrollY,c=$(".car"),sl=c?c.scrollLeft:0;
- $("#app").innerHTML=(view==="co"?'':'<header><div class="top2"><div class="who"><b>'+ic('leaf')+'</b><div><strong>Sora Flowers</strong><a class="loc" href="https://www.google.com/maps?q=41.32667,69.235" target="_blank" rel="noopener">'+ic('pin')+esc(S.addr)+'</a></div></div><button class="sf-profile-shortcut" data-a="profile" aria-label="Profil">'+ic('user')+'</button></div><div class="hh"><h1>Oʻzingizga mos <i>jonli</i> gulni toping</h1><button class="rb" data-a="sr" aria-label="Qidirish">'+ic('search')+'</button></div></header>') +shop();
- if(document.getElementById("sf-check-map")&&document.getElementById("sf-check-map").style.display!=="none")sfInitMap("sf-check-map");
- if(document.getElementById("sf-address-map")&&document.getElementById("sf-address-map").style.display!=="none")sfInitMap("sf-address-map");
- const c2=$(".car");if(c2)c2.scrollLeft=sl;scrollTo(0,y)}
-function shrink(file){return new Promise((ok,no)=>{const im=new Image(),u=URL.createObjectURL(file);im.onload=()=>{const r=Math.min(1,640/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*r);c.height=Math.round(im.height*r);c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL("image/jpeg",.72))};im.onerror=no;im.src=u})}
+function shrink(file){return sfShrink(file,640,.72)}
 async function send(){
+ F.sendError="";
  if(!Object.keys(cart).length){toast("Savatcha boʻsh");return}
  // Visible inputs may already contain profile defaults while F has not been edited yet.
  const checkoutName=$('[data-f="n"]')?.value.trim()||"";
@@ -191,7 +160,7 @@ async function send(){
  if(!F.n||!F.p||!F.a){toast("Ism, telefon va manzilni toʻldiring");return}
  const digits=String(F.p).replace(/\D/g,"");if(digits.length<9||digits.length>15){toast("Telefon raqamni toʻgʻri kiriting");return}
  const lines=Object.keys(cart).map(i=>{const x=S.items[i];return x?{name:x.name,qty:cart[i],price:Number(x.price)||0}:null}).filter(Boolean);
- if((F.pay||"cash")==="card_transfer"&&!F.proof){toast("Avval to‘lov skrinshotini biriktiring");return}  const deliveryMethod=F.delivery_method||"standard";const order={customer:{name:F.n,phone:F.p,address:F.a,delivery_time:F.t||"",note:F.note||"",latitude:Number.isFinite(Number(F.lat))?Number(F.lat):null,longitude:Number.isFinite(Number(F.lng))?Number(F.lng):null},delivery_method:deliveryMethod,payment_method:F.pay||"cash",payment_proof:((F.pay||"cash")==="card_transfer"?(F.proof||""):""),items:lines,total:total()+(sfDeliveryFees[deliveryMethod]||sfDeliveryFees.standard)};
+ if((F.pay||"cash")==="card_transfer"){const cardDigits=String(sfCard.number||"").replace(/\D/g,"");if(!/^\d{16,19}$/.test(cardDigits)){toast("Karta rekvizitlari noto‘g‘ri. Operator bilan bog‘laning.");return}if(!F.proof){toast("Avval to‘lov skrinshotini biriktiring");return}}  const deliveryMethod=F.delivery_method||"standard";const order={customer:{name:F.n,phone:F.p,address:F.a,delivery_time:F.t||"",note:F.note||"",latitude:Number.isFinite(Number(F.lat))?Number(F.lat):null,longitude:Number.isFinite(Number(F.lng))?Number(F.lng):null},delivery_method:deliveryMethod,payment_method:F.pay||"cash",payment_proof:((F.pay||"cash")==="card_transfer"?(F.proof||""):""),items:lines,total:total()+(sfDeliveryFees[deliveryMethod]||sfDeliveryFees.standard)};
  if(tgApp && tgApp.initData){
    try {
      const resp=await fetch('https://sora-flowers-bot.onrender.com/api/orders',{method:'POST',headers:{'Content-Type':'application/json','X-Telegram-Init-Data':tgApp.initData},body:JSON.stringify(order)});
@@ -200,7 +169,7 @@ async function send(){
      const data=await resp.json();
      if(!resp.ok)throw new Error(data.detail||'Buyurtma yuborilmadi');
      cart={};persistCart();sfPushState();F={};view='';render();toast('Buyurtma qabul qilindi! №'+data.order_id);try{tgApp.HapticFeedback.notificationOccurred('success')}catch(e){};return;
-   } catch(err){toast(err.message||'Server bilan aloqa yoʻq');return;}
+   } catch(err){F.sendError=err.message||'Server bilan aloqa yoʻq';toast(F.sendError);render();return;}
  }
  // Browser preview fallback: opens Telegram chat; real Mini App orders use the verified server endpoint above.
  if(!S.tg){toast("Telegram buyurtma manzili sozlanmagan");return}
@@ -212,7 +181,7 @@ async function send(){
 }
 function buildHtml(){const j=JSON.stringify(S).replace(/</g,"\\u003c");return BASE.replace(/(<script id="data" type="application\/json">)[\s\S]*?(<\/script>)/,(m,a,b)=>a+j+b)}
 async function save(){
- if(!window.claude){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([buildHtml()],{type:"text/html"}));a.download="index.html";document.body.appendChild(a);a.click();a.remove();toast("Yangi index.html yuklab olindi");return}
+ if(!window.claude){toast("Saqlash faqat Claude Artifact muhitida mavjud. O‘zgarishlarni loyiha fayliga eksport qilish uchun admin paneldan foydalaning.");return}
  try{const art=await claude.use("artifact");if(!art){toast("Saqlab boʻlmadi");return}
   const j=JSON.stringify(S).replace(/</g,"\\u003c");
   await art.publish(BASE.replace(/(<script id="data" type="application\/json">)[\s\S]*?(<\/script>)/,(m,a,b)=>a+j+b))
@@ -243,11 +212,10 @@ try { sfProfile = JSON.parse(localStorage.getItem("sf_profile") || "{}"); } catc
 let sfPromo = "";
 let sfReview = "";
 let sfProfileEditing = !(sfProfile && sfProfile.name && sfProfile.phone && sfProfile.address);
-const SF_API = "https://sora-flowers-bot.onrender.com";
 const sfAuthHeaders = () => tgApp && tgApp.initData ? {"Content-Type":"application/json","X-Telegram-Init-Data":tgApp.initData} : null;
-async function sfApiState(method="GET", payload=null){
+async function sfApiState(method="GET", payload=null, fetchOptions={}){
  const headers=sfAuthHeaders(); if(!headers) return null;
- const res=await fetch(SF_API+"/api/state",{method,headers,body:payload?JSON.stringify(payload):undefined,cache:"no-store"});
+ const res=await fetch(SF_API+"/api/state",{method,headers,body:payload?JSON.stringify(payload):undefined,cache:"no-store",...fetchOptions});
  const data=await res.json().catch(()=>({})); if(!res.ok) throw new Error(data.detail||"Ma’lumotlarni sinxronlab bo‘lmadi"); return data;
 }
 function sfCartByName(){const out={};Object.entries(cart).forEach(([i,q])=>{const x=S.items[Number(i)];if(x&&q>0)out[x.name]=Math.max(Number(out[x.name]||0),Number(q)||0)});return out}
@@ -258,7 +226,7 @@ async function sfLoadState(){if(!tgApp||!tgApp.initData)return;try{const remote=
  const mergeLocal=!remote.state_initialized||pending||(!remote.profile||!Object.keys(remote.profile).length)&&!!(sfProfile.name||sfProfile.phone||sfProfile.address);
  const mergedCart={...remoteCart};if(mergeLocal)Object.entries(localCart).forEach(([k,v])=>mergedCart[k]=Math.max(Number(mergedCart[k]||0),Number(v)||0));
  const remoteFav=Array.isArray(remote.favorites)?remote.favorites:[];const mergedFav=mergeLocal?[...new Set([...remoteFav,...sfFavByName()])]:remoteFav;
- if(remote.profile&&Object.keys(remote.profile).length){const nonEmpty=Object.fromEntries(Object.entries(remote.profile).filter(([k,v])=>v!==null&&v!==undefined&&String(v).trim()!==""));sfProfile={...sfProfile,...nonEmpty};sfProfileEditing=!(sfProfile.name&&sfProfile.phone&&sfProfile.address);sfSaveProfile();}
+ if(remote.profile&&Object.keys(remote.profile).length){const nonEmpty=Object.fromEntries(Object.entries(remote.profile).filter(([k,v])=>v!==null&&v!==undefined&&String(v).trim()!==""));sfProfile=pending?{...nonEmpty,...sfProfile}:{...sfProfile,...nonEmpty};sfProfileEditing=!(sfProfile.name&&sfProfile.phone&&sfProfile.address);sfSaveProfile();const nameField=document.querySelector('[data-f="n"]'),phoneField=document.querySelector('[data-f="p"]'),addressField=document.querySelector('[data-f="a"]');if(nameField&&sfProfile.name)nameField.value=sfProfile.name;if(phoneField&&sfProfile.phone)phoneField.value=sfProfile.phone;if(addressField&&sfProfile.address)addressField.value=sfProfile.address;}
  cart={};Object.entries(mergedCart).forEach(([name,q])=>{const idx=S.items.findIndex(x=>x.name===name);if(idx>=0&&q>0)cart[idx]=Number(q)});persistCart();
  fav={};mergedFav.forEach(name=>{const idx=S.items.findIndex(x=>x.name===name);if(idx>=0)fav[idx]=true});try{localStorage.setItem("sf_fav",JSON.stringify(fav))}catch(e){}
  if(mergeLocal)await sfPushState();
@@ -267,7 +235,7 @@ async function sfLoadState(){if(!tgApp||!tgApp.initData)return;try{const remote=
 let sfHelpOpen = false;
 const sfSaveProfile = () => { try { localStorage.setItem("sf_profile", JSON.stringify(sfProfile)); } catch(e) {} };
 const sfEsc = esc;
-P.user='<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.4 3.1-5.2 7-5.2s6.2 1.8 7 5.2"/>';P.phone='<path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 11.2 19a19.4 19.4 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7l.5 2.8a2 2 0 0 1-.6 1.7L7.7 9.5a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 1.7-.6l2.8.5a2 2 0 0 1 1.5 2.8z"/>';
+
 function dock(n){
   const activeKey = view==="co" ? "cart" : view==="favorites" ? "fav" : view==="myorders" ? "orders" : ["profile","addresses","reviews","support"].includes(view) ? "profile" : (view==="" && tab==="cat") ? "cat" : "home";
   const items=[
@@ -366,7 +334,7 @@ function checkout(){
  '<label>Buyurtmaga izoh / tabrik matni</label><textarea data-f="note" rows="3" placeholder="Gulga qo‘shiladigan tabrik yoki izoh">'+esc(F.note||"")+'</textarea>'+
  sfPayBlock()+'</section>';
  const fee=(sfDeliveryFees[F.delivery_method||"standard"]||sfDeliveryFees.standard);
- h+='<section class="sf-card sf-total"><div class="sf-subtotal-line"><span>Mahsulotlar</span><b>'+fmt(total())+'</b></div><div class="sf-subtotal-line"><span>Yetkazib berish ('+({standard:"Standard",express:"Tezkor",bts:"BTS pochta"}[F.delivery_method||"standard"])+')</span><b>'+fmt(fee)+'</b></div><div class="grand"><span>Jami</span><b>'+fmt(total()+fee)+'</b></div><button class="pri big" data-a="send">Buyurtmani yuborish →</button></section></div>'+dock(n);
+ h+='<section class="sf-card sf-total">'+(F.sendError?'<p class="sf-muted" role="alert" style="color:#b42318">'+esc(F.sendError)+'</p><button class="ghost" data-a="send">Qayta urinib ko‘rish</button>':'')+'<div class="sf-subtotal-line"><span>Mahsulotlar</span><b>'+fmt(total())+'</b></div><div class="sf-subtotal-line"><span>Yetkazib berish ('+({standard:"Standard",express:"Tezkor",bts:"BTS pochta"}[F.delivery_method||"standard"])+')</span><b>'+fmt(fee)+'</b></div><div class="grand"><span>Jami</span><b>'+fmt(total()+fee)+'</b></div><button class="pri big" data-a="send">Buyurtmani yuborish →</button></section></div>'+dock(n);
  return h;
 }
 function render(){
@@ -399,7 +367,7 @@ document.addEventListener("click", async e=>{
  else if(a==="checkoutmap"){const el=$("#sf-check-map");if(el){el.style.display="block";const tools=$("#sf-check-tools");if(tools)tools.style.display="block";sfInitMap("sf-check-map");}}
  else if(a==="savecheckoutaddress"){const address=F.a||"";if(!address.trim()){toast("Avval manzilni kiriting");return;}sfProfile.addresses=Array.isArray(sfProfile.addresses)?sfProfile.addresses:[];sfProfile.addresses.push({title:"Manzil "+(sfProfile.addresses.length+1),address,latitude:Number.isFinite(Number(F.lat))?Number(F.lat):null,longitude:Number.isFinite(Number(F.lng))?Number(F.lng):null});sfProfile.address=address;sfSaveProfile();sfPushState();toast("Manzil saqlandi");render();}
  else if(a==="remove"){delete cart[b.dataset.i];persistCart();sfPushState();render();}
- else if(a==="applypromo"){sfPromo=$("#sf-promo")?.value.trim().toUpperCase()||"";const el=$("#sf-promo-result");if(el)el.textContent="Bu kod hozircha tekshirilmadi. Amaldagi promokodlar do‘kon tomonidan faollashtirilgach ishlaydi.";toast("Promokod tekshiruvi serverga ulanmagan");}
+ else if(a==="applypromo"){sfPromo=$("#sf-promo")?.value.trim().toUpperCase()||"";const el=$("#sf-promo-result");if(el)el.textContent=sfPromo?"Promokodlar serverda hali sozlanmagan. Chegirma qo‘llanmadi.":"Promokod kiriting.";toast("Hozircha promokodlar faollashtirilmagan");}
  else if(a==="loadorders"){const el=$("#sf-orders");if(!el)return;if(!tgApp||!tgApp.initData){el.innerHTML='<div class="sf-state sf-state-warn">Buyurtmalarni ko‘rish uchun ilovani Telegram ichidan oching.</div>';return;}el.innerHTML='<div class="sf-loading"><span class="sf-spinner"></span> Buyurtmalar yuklanmoqda…</div>';try{const resp=await fetch("https://sora-flowers-bot.onrender.com/api/my-orders",{method:"GET",headers:{"Accept":"application/json","X-Telegram-Init-Data":tgApp.initData},cache:"no-store"});const ct=resp.headers.get("content-type")||"";if(!ct.includes("application/json"))throw new Error("Serverdan to‘g‘ri javob kelmadi.");const data=await resp.json();if(!resp.ok)throw new Error(data.detail||"Buyurtmalarni yuklab bo‘lmadi.");if(!Array.isArray(data)||!data.length){el.innerHTML='<div class="sf-state">Hozircha buyurtmalaringiz yo‘q.</div>';return;}el.innerHTML=data.map(o=>'<article class="sf-order-card"><div class="sf-order-head"><b>Buyurtma №'+esc(o.id)+'</b><span class="sf-order-status">'+esc(o.status||"Yangi")+'</span></div><small>'+esc(o.created_at||"")+'</small><div class="sf-order-items">'+(Array.isArray(o.items)?o.items.map(it=>'<div><span>'+esc(it.name||"Mahsulot")+' × '+esc(it.qty)+'</span><b>'+fmt((Number(it.price)||0)*(Number(it.qty)||0))+'</b></div>').join(""):"")+'</div><div class="sf-order-total"><span>Jami</span><b>'+fmt(Number(o.total)||0)+'</b></div></article>').join("");}catch(err){el.innerHTML='<div class="sf-state sf-state-error">'+esc(err.message||"Yuklashda xatolik yuz berdi.")+'</div><button class="pri sf-retry" data-a="loadorders">Qayta urinish</button>';}}
  else if(a==="faq"){const box=$("#sf-faq");const q=b.dataset.q;const answers={order:"Buyurtma yuborilgach, admin guruhiga xabar boradi. Holatini aniqlash uchun operatorga buyurtma raqamini yuboring.",delivery:"Yetkazish manzili va vaqtini buyurtma formasida yozing. Narx va aniq vaqt operator bilan kelishiladi.",care:"Har bir gulning mahsulot sahifasida sug‘orish, yorug‘lik va harorat bo‘yicha tavsiyalar mavjud."};if(box)box.innerHTML="<p>"+answers[q]+"</p>";}
  else if(a==="sendreview"){const val=$("#sf-review")?.value.trim();if(!val){toast("Avval fikringizni yozing");return;}const url="https://t.me/Msardor01";if(tgApp?.openTelegramLink)tgApp.openTelegramLink(url);else window.open(url,"_blank");toast("Fikringizni operatorga yuboring");}
@@ -415,11 +383,14 @@ document.addEventListener("change",e=>{
 
 async function sfLoadCatalog(){
  try{
-  const [pr,cr,cfg]=await Promise.all([
+  const [prResult,crResult,cfgResult]=await Promise.allSettled([
    fetch(SF_API+"/api/products",{cache:"no-store"}).then(r=>r.ok?r.json():null),
    fetch(SF_API+"/api/categories",{cache:"no-store"}).then(r=>r.ok?r.json():null),
    fetch(SF_API+"/api/shop-settings",{cache:"no-store"}).then(r=>r.ok?r.json():null)
   ]);
+  const pr=prResult.status==="fulfilled"?prResult.value:null;
+  const cr=crResult.status==="fulfilled"?crResult.value:null;
+  const cfg=cfgResult.status==="fulfilled"?cfgResult.value:null;
   if(pr&&Array.isArray(pr.items)){sfRegisterI18n(pr.items);
    const oldCart=sfCartByName(),oldFav=sfFavByName();
    const oldItems=new Map(S.items.map(x=>[x.name,x]));
@@ -428,15 +399,15 @@ async function sfLoadCatalog(){
     const source=x.source_name||x.name;
     const prev=oldItems.get(source)||oldItems.get(x.name)||{};
     const item={...prev,name:x.name,price:Number(x.price)||0,cat:x.category||x.cat||"",desc:x.description||x.desc||"",out:!!x.out,wt:x.wt||"",tp:x.tp||"",lt:Number(x.lt)||0,df:Number(x.df)||0,tx:!!x.tx};
-    if(x.img)item.img=x.img;
+    if(Object.prototype.hasOwnProperty.call(x,"img"))item.img=x.img||"";
     const idx=nextItems.length;nextItems.push(item);
     const q=Number(oldCart[source]||oldCart[x.name]||0);if(q>0)nextCart[idx]=q;
     if(oldFav.includes(source)||oldFav.includes(x.name))nextFav[idx]=true;
    }
-   S.items=nextItems;cart=nextCart;fav=nextFav;persistCart();
+   S.items=nextItems;cart=nextCart;fav=nextFav;if(sel>=nextItems.length||sel<0)sel=-1;else if(sel>=0&&S.items[sel])sel=-1;CATS.splice(0,CATS.length,...new Set(CATS));persistCart();
    try{localStorage.setItem("sf_fav",JSON.stringify(fav))}catch(e){}
   }
-  if(cr&&Array.isArray(cr.items))cr.items.forEach(x=>{if(x&&!CATS.includes(x))CATS.push(x)});
+  if(cr){const categoryRows=Array.isArray(cr)?cr:(Array.isArray(cr.items)?cr.items:[]);const merged=[...CATS,...categoryRows.map(x=>typeof x==="string"?x:x&&x.name).filter(Boolean)];CATS.splice(0,CATS.length,...new Set(merged));}
   if(cfg&&cfg.delivery_fees){sfDeliveryFees={...sfDeliveryFees,...cfg.delivery_fees};sfDeliveryLabels={...sfDeliveryLabels,...(cfg.delivery_labels||{})}}if(cfg&&cfg.payment_card)sfCard=cfg.payment_card;
  }catch(e){console.warn("Server catalog sync unavailable; embedded catalog retained",e)}
  render();
@@ -445,7 +416,7 @@ render();
 sfLoadCatalog().then(()=>sfLoadState());
 if(window.claude)claude.use("user").then(u=>{if(u&&u.canEdit()){canEdit=true;render()}}).catch(()=>{});
 // Admin editing is not exposed through a public URL hash. Production admin access must use authenticated server-side roles.
-addEventListener("scroll",()=>{if(view==="co"||sel>=0)return;const e=$("#cat");if(!e)return;const t=scrollY>e.offsetTop-260?"cat":"home";if(t!==tab){tab=t;const d=$(".dock");if(d)d.outerHTML=dock(Object.values(cart).reduce((a,b)=>a+b,0))}},{passive:true});
+let sfScrollRaf=0;addEventListener("scroll",()=>{if(sfScrollRaf)return;sfScrollRaf=requestAnimationFrame(()=>{sfScrollRaf=0;if(view==="co"||sel>=0)return;const e=$("#cat");if(!e)return;const t=scrollY>e.offsetTop-260?"cat":"home";if(t!==tab){tab=t;const d=$(".dock");if(d)d.outerHTML=dock(Object.values(cart).reduce((a,b)=>a+b,0))}})},{passive:true});
 
 /* ===== SORA v7: tezlik, parashyut animatsiyasi, pastki bar indikatori ===== */
 ;(()=>{
@@ -455,9 +426,11 @@ const cnt=()=>Object.values(cart).reduce((a,b)=>a+b,0);
 const CHUTE='<svg class="sf-chute" viewBox="0 0 80 60" aria-hidden="true"><path d="M4 34C4 14 20 3 40 3s36 11 36 31c-5-5-11-5-18 0-6-5-12-5-18 0-6-5-12-5-18 0-7-5-13-5-18 0z" fill="#f6d9cc" stroke="#c97b63" stroke-width="2"/><path d="M8 34 32 58M40 34v24M72 34 48 58" stroke="#8a6a58" stroke-width="1.4" fill="none"/></svg>';
 
 /* 1) Serverga saqlash: har bosishda emas, 0.8 s tinchlikdan keyin */
-const _push=sfPushState;let pt=0;
-sfPushState=()=>{clearTimeout(pt);pt=setTimeout(()=>{pt=0;_push()},800);return Promise.resolve(true)};
-const flush=()=>{if(pt){clearTimeout(pt);pt=0;_push()}};
+const sfPushStateNow=async()=>{try{await sfApiState("PUT",{profile:sfProfile,cart:sfCartByName(),favorites:sfFavByName()},{keepalive:true});try{localStorage.removeItem("sf_sync_pending")}catch(e){}return true}catch(e){try{localStorage.setItem("sf_sync_pending","1")}catch(x){}console.warn("Sora sync:",e);return false}};let pt=0,sfPushWaiters=[],sfPushInFlight=null;
+const settleBatch=(batch,ok)=>batch.forEach(done=>done(ok));
+const runPush=()=>{if(sfPushInFlight)return sfPushInFlight;const batch=sfPushWaiters.splice(0);if(!batch.length)return Promise.resolve(true);sfPushInFlight=sfPushStateNow().then(ok=>{settleBatch(batch,ok);return ok}).finally(()=>{sfPushInFlight=null;if(sfPushWaiters.length)runPush()});return sfPushInFlight};
+sfPushState=()=>new Promise(resolve=>{sfPushWaiters.push(resolve);clearTimeout(pt);pt=setTimeout(()=>{pt=0;runPush()},800)});
+const flush=()=>{if(pt){clearTimeout(pt);pt=0}if(!sfPushWaiters.length||sfPushInFlight)return;const batch=sfPushWaiters.splice(0),payload={profile:sfProfile,cart:sfCartByName(),favorites:sfFavByName()};sfPushInFlight=sfApiState("PUT",payload,{keepalive:true}).then(()=>{try{localStorage.removeItem("sf_sync_pending")}catch(e){}settleBatch(batch,true);return true}).catch(()=>{try{localStorage.setItem("sf_sync_pending","1")}catch(e){}settleBatch(batch,false);return false}).finally(()=>{sfPushInFlight=null;if(sfPushWaiters.length)runPush()})};
 addEventListener('pagehide',flush);document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()});
 
 /* 2) Buyurtma tugmasi: ikki marta bosishdan himoya */
@@ -533,7 +506,6 @@ if(!RM){document.body.classList.add('sf-boot');setTimeout(()=>document.body.clas
 })();
 
 /* ===== SORA v8: tillar (UZ/RU/EN), ob-havo, karta orqali to'lov ===== */
-let sfCard={number:"",holder:""};
 const SFL=window.SF_I18N||{PH:[],CAT:[]};
 const nz=s=>String(s).replace(/[\u02bb\u02bc\u2018\u2019\u00b4`]/g,"'");
 let sfLang=(()=>{try{const s=localStorage.getItem("sf_lang");if(s==="uz"||s==="ru"||s==="en")return s}catch(e){}
@@ -553,14 +525,9 @@ function sfTr(s){
  if(m.has(core))out=m.get(core);
  else{
   if(!sfKeys[sfLang])sfKeys[sfLang]=[...m.keys()].sort((a,b)=>b.length-a.length);
-  out=core;
-  for(const k of sfKeys[sfLang]){
-   let from=0,i;
-   while((i=out.indexOf(k,from))>=0){
-    const a=out[i-1],b=out[i+k.length];
-    if(isL(a)&&isL(k[0])||isL(b)&&isL(k[k.length-1])){from=i+k.length;continue}
-    const rep=m.get(k);out=out.slice(0,i)+rep+out.slice(i+k.length);from=i+rep.length}
-  }
+  const escaped=sfKeys[sfLang].map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"));
+  const re=new RegExp("(?<![\\p{L}\\p{N}])(?:"+escaped.join("|")+")(?![\\p{L}\\p{N}])","gu");
+  out=core.replace(re,k=>m.get(k)||k);
  }
  sfCache.set(ck,out);return lead+out+trail}
 const SF_SKIP=/^(SCRIPT|STYLE|TEXTAREA|NOSCRIPT)$/;
@@ -575,7 +542,7 @@ function sfTrTree(root){
  els.forEach(e=>{if(e.closest("[data-notr]"))return;["placeholder","title","aria-label","alt"].forEach(a=>{const v=e.getAttribute(a);if(v){const t=sfTr(v);if(t!==v)e.setAttribute(a,t)}})})}
 
 /* --- ob-havo (Open-Meteo, Toshkent) --- */
-const WXC=[[[0],"Ochiq","Ясно","Clear","☀️"],[[1],"Asosan ochiq","Преимущественно ясно","Mostly clear","🌤️"],[[2],"Yarim bulutli","Переменная облачность","Partly cloudy","⛅"],[[3],"Bulutli","Пасмурно","Overcast","☁️"],[[45,48],"Tuman","Туман","Fog","🌫️"],[[51,53,55,56,57],"Yengil yomg‘ir","Морось","Drizzle","🌦️"],[[61,63,65,66,67,80,81,82],"Yomg‘ir","Дождь","Rain","🌧️"],[[71,73,75,77,85,86],"Qor","Снег","Snow","❄️"],[[95,96,99],"Momaqaldiroq","Гроза","Thunderstorm","⛈️"]];
+const WXC=[[[0],"Ochiq","Ясно","Clear","☀️"],[[1],"Asosan ochiq","Преимущественно ясно","Mostly clear","🌤️"],[[2],"Yarim bulutli","Переменная облачность","Partly cloudy","⛅"],[[3],"Bulutli","Пасмурно","Overcast","☁️"],[[45,48],"Tuman","Туман","Fog","🌫️"],[[51,53,55],"Yengil yomg‘ir","Морось","Drizzle","🌦️"],[[56,57],"Muzli mayda yomg‘ir","Ледяная морось","Freezing drizzle","🌧️"],[[61,63,65],"Yomg‘ir","Дождь","Rain","🌧️"],[[66,67],"Muzli yomg‘ir","Ледяной дождь","Freezing rain","🌧️"],[[71,73,75],"Qor","Снег","Snow","❄️"],[[77],"Qor donachalari","Снежные зёрна","Snow grains","❄️"],[[80,81,82],"Jala yomg‘ir","Ливень","Rain showers","🌦️"],[[85,86],"Qor jala","Снегопад","Snow showers","🌨️"],[[95],"Momaqaldiroq","Гроза","Thunderstorm","⛈️"],[[96,99],"Do‘l bilan momaqaldiroq","Гроза с градом","Thunderstorm with hail","⛈️"]]
 const WXI={uz:1,ru:2,en:3};
 let sfWx=null;
 function wxInfo(c){return WXC.find(x=>x[0].includes(c))||WXC[3]}
@@ -616,7 +583,7 @@ document.addEventListener("click",e=>{
 function sfCopyFb(v){const t=document.createElement("textarea");t.value=v;t.setAttribute("readonly","");t.style.cssText="position:fixed;opacity:0";document.body.appendChild(t);t.select();try{document.execCommand("copy")}catch(e){}t.remove()}
 
 /* --- karta orqali to'lov: rekvizit + skrinshot --- */
-function sfShrink(file,max,q){return new Promise((ok,no)=>{const u=URL.createObjectURL(file),im=new Image();
+function sfShrink(file,max,q){return new Promise((ok,no)=>{if(file&&file.size>15*1024*1024){no(new Error("Rasm 15 MB dan kichik bo‘lishi kerak"));return}const u=URL.createObjectURL(file),im=new Image();
  im.onload=()=>{let w=im.naturalWidth,h=im.naturalHeight;const k=Math.min(1,max/Math.max(w,h));w=Math.round(w*k);h=Math.round(h*k);
   const c=document.createElement("canvas");c.width=w;c.height=h;const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,w,h);x.drawImage(im,0,0,w,h);URL.revokeObjectURL(u);
   let d=c.toDataURL("image/jpeg",q);for(const qq of [.7,.6,.5]){if(d.length<2400000)break;d=c.toDataURL("image/jpeg",qq)}ok(d)};

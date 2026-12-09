@@ -47,8 +47,10 @@ def _rl_add(key):
             for k in [k for k,v in _RL.items() if not v or time.time()-v[-1]>3600]: _RL.pop(k,None)
         _RL.setdefault(key,collections.deque()).append(time.time())
 def _client_ip(request):
-    fwd=request.headers.get('x-forwarded-for','')
-    return (fwd.split(',')[0].strip() or (request.client.host if request.client else 'x'))
+    # Do not trust a client-supplied X-Forwarded-For value: it can be forged
+    # to rotate login rate-limit keys. Uvicorn should only trust forwarded
+    # headers from the hosting platform's reverse proxy.
+    return request.client.host if request.client and request.client.host else 'unknown'
 
 # ---- v7: rasmlar bazaga emas, diskka saqlanadi ----
 UPLOAD_DIR=DB.parent/'uploads'; UPLOAD_DIR.mkdir(parents=True,exist_ok=True)
@@ -58,11 +60,32 @@ def _img_to_file(data_uri):
     if not m: raise HTTPException(400,'Faqat PNG, JPEG, WEBP yoki GIF rasm yuklash mumkin.')
     try: raw=base64.b64decode(m.group(2),validate=True)
     except Exception: raise HTTPException(400,'Rasm buzilgan.')
+    if len(raw)<16: raise HTTPException(400,'Rasm fayli bo‘sh yoki buzilgan.')
     if len(raw)>6*1024*1024: raise HTTPException(413,'Rasm hajmi juda katta.')
-    ext='jpg' if m.group(1) in ('jpeg','jpg') else m.group(1)
-    name=hashlib.sha256(raw).hexdigest()[:24]+'.'+ext
+    # Validate the actual file signature; never trust the client-provided data URI MIME.
+    if raw.startswith(b'\x89PNG\r\n\x1a\n'):
+        actual='png'
+    elif raw.startswith(b'\xff\xd8\xff'):
+        actual='jpg'
+    elif raw.startswith((b'GIF87a',b'GIF89a')):
+        actual='gif'
+    elif raw[:4]==b'RIFF' and raw[8:12]==b'WEBP':
+        actual='webp'
+    else:
+        raise HTTPException(400,'Fayl haqiqiy PNG, JPEG, WEBP yoki GIF rasm emas.')
+    declared='jpg' if m.group(1) in ('jpeg','jpg') else m.group(1)
+    if declared!=actual:
+        raise HTTPException(400,'Rasm formati fayl tarkibiga mos kelmaydi.')
+    name=hashlib.sha256(raw).hexdigest()[:24]+'.'+actual
     p=UPLOAD_DIR/name
-    if not p.exists(): p.write_bytes(raw)
+    if not p.exists():
+        tmp=UPLOAD_DIR/(name+'.tmp-'+secrets.token_hex(4))
+        try:
+            tmp.write_bytes(raw)
+            os.replace(tmp,p)
+        finally:
+            try: tmp.unlink(missing_ok=True)
+            except Exception: pass
     return '/uploads/'+name
 app=FastAPI(title='Sora Flowers Mini App')
 # Telegram Mini App may be opened from the production Netlify domain,
@@ -158,7 +181,7 @@ def init_db():
             delivery_time TEXT, payment_method TEXT, items_json TEXT, total INTEGER,
             status TEXT DEFAULT 'new', delivery_method TEXT DEFAULT 'standard',
             delivery_fee INTEGER DEFAULT 0, note TEXT DEFAULT '',
-            latitude REAL, longitude REAL)""")
+            latitude REAL, longitude REAL, admin_notified INTEGER NOT NULL DEFAULT 0)""")
         existing={row[1] for row in c.execute("PRAGMA table_info(orders)").fetchall()}
         migrations={
             'delivery_method':"ALTER TABLE orders ADD COLUMN delivery_method TEXT DEFAULT 'standard'",
@@ -168,6 +191,7 @@ def init_db():
             'longitude':"ALTER TABLE orders ADD COLUMN longitude REAL",
             'payment_status':"ALTER TABLE orders ADD COLUMN payment_status TEXT DEFAULT ''",
             'payment_proof':"ALTER TABLE orders ADD COLUMN payment_proof TEXT DEFAULT ''",
+            'admin_notified':"ALTER TABLE orders ADD COLUMN admin_notified INTEGER NOT NULL DEFAULT 0",
         }
         for col,sql in migrations.items():
             if col not in existing:c.execute(sql)
@@ -660,6 +684,42 @@ class StatePayload(BaseModel):
     cart: dict = Field(default_factory=dict)
     favorites: list[str] = Field(default_factory=list, max_length=500)
 
+def _notify_existing_order(order_id:int):
+    with _connect() as c:
+        c.row_factory=sqlite3.Row
+        row=c.execute('SELECT * FROM orders WHERE id=?',(order_id,)).fetchone()
+    if not row:
+        raise HTTPException(404,'Buyurtma topilmadi.')
+    d=dict(row)
+    try:
+        items=json.loads(d.get('items_json') or '[]')
+    except Exception:
+        items=[]
+    labels=_get_shop_settings().get('delivery_labels',DELIVERY_LABELS)
+    method=d.get('delivery_method') or 'standard'
+    delivery_label=labels.get(method,DELIVERY_LABELS.get(method,method)) if isinstance(labels,dict) else method
+    payment_label='💳 Karta orqali — skrinshot biriktirilgan, TASDIQLASH KERAK' if d.get('payment_method')=='card_transfer' else 'Yetkazilganda naqd'
+    coords=(f"\nXarita koordinatasi: {d.get('latitude')}, {d.get('longitude')}"
+            f"\nGoogle Maps: https://www.google.com/maps?q={d.get('latitude')},{d.get('longitude')}"
+            if d.get('latitude') is not None and d.get('longitude') is not None else '')
+    msg=(f"🌿 SORA FLOWERS — YANGI BUYURTMA №{order_id}\n\n"+
+         '\n'.join(f"• {x.get('name','Mahsulot')} × {int(x.get('qty',0))} — {int(x.get('price',0))*int(x.get('qty',0)):,} soʻm" for x in items)+
+         f"\n\nJami: {int(d.get('total') or 0):,} soʻm\nYetkazib berish ({delivery_label}): {int(d.get('delivery_fee') or 0):,} soʻm"+
+         f"\nToʻlov: {payment_label}\n\nIsm: {d.get('customer_name','')}\nTelefon: {d.get('phone','')}"+
+         f"\nManzil: {d.get('address','')}{coords}"+
+         f"\nYetkazish vaqti: {d.get('delivery_time') or 'Kelishiladi'}"+
+         f"\nIzoh: {d.get('note') or '—'}\nTelegram ID: {d.get('telegram_user_id','')}")
+    _aw(notify_admin(msg))
+    with _connect() as c:
+        c.execute('UPDATE orders SET admin_notified=1 WHERE id=?',(order_id,))
+    proof=d.get('payment_proof') or ''
+    if proof:
+        try:
+            _aw(notify_admin_photo(PROOF_DIR/proof,f"💳 TO‘LOV SKRINSHOTI — Buyurtma №{order_id}\n{d.get('customer_name','')} · {d.get('phone','')}\nSumma: {int(d.get('total') or 0):,} soʻm\nTasdiqlash: admin panel → Buyurtmalar"))
+        except Exception as exc:
+            print('Skrinshotni guruhga yuborib bo‘lmadi:',type(exc).__name__)
+
+
 def authenticated_uid(raw: str):
     user=verify_init_data(raw)
     if not user: raise HTTPException(401,'Telegram foydalanuvchisi tasdiqlanmadi. Mini App ichidan qayta kiring.')
@@ -736,7 +796,7 @@ def create_order(order:Order, x_telegram_init_data:str=Header(default='')):
     for it in order.items:
         if it.name not in by_name: raise HTTPException(400,'Katalogda topilmagan mahsulot: '+it.name)
         price=by_name[it.name]
-        if price<=0: raise HTTPException(400,'Mahsulot narxi hali belgilanmagan: '+it.name)
+        if price<0: raise HTTPException(400,'Mahsulot narxi noto‘g‘ri: '+it.name)
         oo,managed,stk=stock_by[it.name]
         if oo or (managed and stk<it.qty): raise HTTPException(409,'Mahsulot hozir mavjud emas yoki yetarli emas: '+it.name)
         calc+=price*it.qty
@@ -744,8 +804,12 @@ def create_order(order:Order, x_telegram_init_data:str=Header(default='')):
     expected_total=calc+fee
     if expected_total!=order.total: raise HTTPException(400,'Buyurtma summasi mos kelmadi. Sahifani yangilang.')
     with _connect() as c:
-        dup=c.execute("SELECT id FROM orders WHERE telegram_user_id=? AND total=? AND items_json=? AND created_at>=datetime('now','-90 seconds') ORDER BY id DESC LIMIT 1",(str(user.get('id','')),expected_total,json.dumps(safe_items,ensure_ascii=False))).fetchone()
-    if dup: return {'ok':True,'order_id':dup[0],'message':'Buyurtma qabul qilindi','delivery_fee':fee,'total':expected_total,'duplicate':True}
+        dup=c.execute("SELECT id,COALESCE(admin_notified,0) FROM orders WHERE telegram_user_id=? AND total=? AND items_json=? AND created_at>=datetime('now','-90 seconds') ORDER BY id DESC LIMIT 1",(str(user.get('id','')),expected_total,json.dumps(safe_items,ensure_ascii=False))).fetchone()
+    if dup:
+        if not dup[1]:
+            try: _notify_existing_order(int(dup[0]))
+            except Exception as exc: raise HTTPException(502,'Buyurtma saqlangan, lekin admin guruhiga xabar yuborilmadi. Qayta urinib ko‘ring.') from exc
+        return {'ok':True,'order_id':dup[0],'message':'Buyurtma qabul qilindi','delivery_fee':fee,'total':expected_total,'duplicate':True}
     proof_name=''
     if order.payment_method=='card_transfer':
         if not order.payment_proof: raise HTTPException(400,'To‘lov skrinshotini biriktiring.')
@@ -775,8 +839,9 @@ def create_order(order:Order, x_telegram_init_data:str=Header(default='')):
          f"\nIzoh: {order.customer.note or '—'}\nTelegram ID: {user.get('id','')} ")
     try:
         _aw(notify_admin(msg))
+        with _connect() as c: c.execute('UPDATE orders SET admin_notified=1 WHERE id=?',(oid,))
     except Exception as exc:
-        raise HTTPException(502, 'Buyurtma bazaga saqlandi, lekin admin guruhiga xabar yuborilmadi. Operator bilan bog‘laning.') from exc
+        raise HTTPException(502, 'Buyurtma bazaga saqlandi, lekin admin guruhiga xabar yuborilmadi. Qayta urinib ko‘ring.') from exc
     if proof_name:
         try: _aw(notify_admin_photo(PROOF_DIR/proof_name,f'💳 TO‘LOV SKRINSHOTI — Buyurtma №{oid}\n{order.customer.name} · {order.customer.phone}\nSumma: {expected_total:,} soʻm\nTasdiqlash: admin panel → Buyurtmalar'))
         except Exception as exc: print('Skrinshotni guruhga yuborib bo‘lmadi:',type(exc).__name__)
@@ -1073,6 +1138,8 @@ def _set_order_status(order_id:int,status:str):
         order=c.execute('SELECT * FROM orders WHERE id=?',(order_id,)).fetchone()
         if not order: raise HTTPException(404,'Buyurtma topilmadi.')
         old=order['status']; deducted=int(order['inventory_deducted'] or 0)
+        if old=='Yetkazildi' and status=='Bekor qilindi':
+            raise HTTPException(409,'Yetkazilgan buyurtmani bekor qilib bo‘lmaydi.')
         items=json.loads(order['items_json'] or '[]')
         if status in ('Qabul qilindi','Tayyorlanmoqda','Yetkazishga berildi','Yetkazildi') and not deducted:
             stock_changed=False
@@ -1531,11 +1598,12 @@ def admin_users(x_admin_key:str=Header(default='')):
 
 @app.post('/api/admin/users')
 def create_admin_user(payload:dict,x_admin_key:str=Header(default='')):
-    _admin_guard(x_admin_key,'admins')
+    actor=_admin_guard(x_admin_key,'admins')
     username=str(payload.get('username','')).strip()
     password=str(payload.get('password',''))
     role=str(payload.get('role','operator'))
     if not username or len(username)>80 or len(password)<10 or role not in ADMIN_ROLES: raise HTTPException(400,'Login, kamida 10 belgili parol va rolni tekshiring.')
+    if role=='owner' and actor.get('role')!='owner': raise HTTPException(403,'Yangi owner rolini faqat owner belgilashi mumkin.')
     salt=secrets.token_hex(16)
     digest=hashlib.pbkdf2_hmac('sha256',password.encode(),salt.encode(),240000).hex()
     try:
@@ -1545,9 +1613,10 @@ def create_admin_user(payload:dict,x_admin_key:str=Header(default='')):
 
 @app.put('/api/admin/users/{user_id}')
 def update_admin_user(user_id:int,payload:dict,x_admin_key:str=Header(default='')):
-    _admin_guard(x_admin_key,'admins')
+    actor=_admin_guard(x_admin_key,'admins')
     role=str(payload.get('role','operator')); active=int(bool(payload.get('active',True)))
     if role not in ADMIN_ROLES: raise HTTPException(400,'Rol noto‘g‘ri.')
+    if role=='owner' and actor.get('role')!='owner': raise HTTPException(403,'Yangi owner rolini faqat owner belgilashi mumkin.')
     with _connect() as c:
         cur=c.execute('UPDATE admin_users SET role=?,active=? WHERE id=?',(role,active,user_id))
         if cur.rowcount==0: raise HTTPException(404,'Admin topilmadi.')
@@ -1614,4 +1683,7 @@ def gift_card_redemptions(card_id:int,x_admin_key:str=Header(default='')):
 
 
 app.mount('/uploads',StaticFiles(directory=UPLOAD_DIR),name='uploads')
+# Product seed data and existing records use /static/products/... URLs.
+# Mount /static explicitly before the catch-all static root so those URLs resolve.
+app.mount('/static',StaticFiles(directory=BASE/'static'),name='static-assets')
 app.mount('/',StaticFiles(directory=BASE/'static',html=True),name='static')

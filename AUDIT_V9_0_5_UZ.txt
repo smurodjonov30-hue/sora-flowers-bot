@@ -1,0 +1,35 @@
+SORA FLOWERS — MUSTAQIL AUDIT VA XAVFSIZLIK QATTIQLASHTIRISHI
+Versiya: v9.0.5
+Sana: 2026-12-09
+
+ANIQLANGAN VA TUZATILGAN
+1. Kesh versiyasi: index.html CSS, app.js va i18n.js uchun eski e472d1e8 cache key ishlatgan. Yangilangan fayllar brauzer keshida qolishi mumkin edi. v9.0.5 cache key qo‘yildi.
+2. Rasm yuklash: server data:image MIME yozuviga ishonib, faylning haqiqiy imzosini tekshirmas edi. Endi PNG/JPEG/GIF/WEBP magic bytes tekshiriladi, MIME mosligi talab qilinadi, bo‘sh/buzilgan fayl rad etiladi va fayl atomik yoziladi.
+3. IP rate limit: login himoyasi xom X-Forwarded-For headerning birinchi qiymatiga ishonardi. Mijoz bu headerni soxtalashtirishi mumkin. Endi ASGI request.client.host ishlatiladi; Uvicorn proxy headerlarni faqat hosting reverse proxy ishonchli bo‘lsa qabul qilishi kerak.
+4. Rasm URL: Mini App va admin panel protocol-relative //host URL'larini qabul qilardi. Endi faqat http(s), base64 rasm va bitta slash bilan boshlangan lokal yo‘llar qabul qilinadi.
+5. Buyurtma xabari: DB'ga saqlangan buyurtmada Telegram admin xabari yuborilmasa, takroriy yuborish duplicate deb tanilib, xabar qayta jo‘natilmasdi. orders.admin_notified ustuni va retry mexanizmi qo‘shildi.
+6. Ombor/status: yetkazilgan buyurtmani bekor qilish taqiqlanadi; bu yetkazib berilgan mahsulot omborini noto‘g‘ri qaytarib qo‘yish xavfini kamaytiradi.
+7. ZIP ichidagi __pycache__ bytecode olib tashlandi.
+
+TEKSHIRUV NATIJALARI
+- server.py Python compile: muvaffaqiyatli.
+- app.js va i18n.js Node syntax check: muvaffaqiyatli.
+- style.css parser: sintaksis xatosi topilmadi.
+- ZIP integrity: testzip xatosiz.
+- 57 ta statik mahsulot rasmi: hammasi ochiladi.
+- Root/static nusxalari: app.js, index.html, i18n.js, style.css, admin/index.html bir xil.
+- FastAPI smoke test: / va /admin/ 200; mahsulot va kategoriya API 200; admin endpoint token yo‘q bo‘lsa 403; my-orders Telegram initData yo‘q bo‘lsa 401.
+- Rasm tekshiruvi: haqiqiy PNG qabul qilinadi; HTML matnini PNG deb yuborish va MIME/fayl mos kelmasligi rad etiladi.
+
+QOLGAN XAVF / PRODUCTIONDA TEKSHIRISH KERAK
+- CORS default holatda '*' bo‘lishi mumkin; credentials o‘chirilgan va himoyalangan API'lar Telegram initData yoki admin token talab qiladi. Productionda CORS_ORIGINS ni aniq Netlify/custom domenlar bilan cheklash tavsiya etiladi.
+- Rate-limit hozir process xotirasida; ko‘p worker yoki restartdan keyin hisob qayta boshlanishi mumkin. Katta trafikda Redis/DB asosidagi umumiy rate limit kerak.
+- Telegram initData 24 soatgacha qabul qilinadi. Bu uzoq ochiq turgan Mini App bilan mos, lekin o‘g‘irlangan initData shu muddatgacha qayta ishlatilishi mumkin.
+- Admin token sessionStorage'da saqlanadi; admin sahifasida XSS yuz bersa token o‘g‘irlanishi mumkin. Dinamik HTML escape qilingan, ammo CSP va mustaqil xavfsizlik testi alohida bosqich.
+- Mini App profil ma'lumotlari (ism, telefon, manzil) localStorage'da saqlanadi; umumiy qurilmada brauzer ma'lumotlarini tozalash kerak.
+- Real Render, Telegram webhook, haqiqiy to‘lov, admin guruhiga xabar yuborish va mobil Telegram WebView production muhiti bu lokal auditda sinovdan o‘tkazilmadi.
+- SQLite rate-limit ko‘p workerda umumiy emas; parallel production worker sozlamasini tekshirish kerak.
+- Payment screenshotlar DB diskidan tashqarida persistent storage'da saqlanishi kerak; Render Persistent Disk DATABASE_PATH, uploads va proofs papkalarini qamrab olishi lozim.
+
+ESLATMA
+Bu mustaqil kod auditi; production xavfsizlik sertifikati yoki tashqi penetration test emas.
