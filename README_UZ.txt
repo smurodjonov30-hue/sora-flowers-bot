@@ -179,3 +179,11 @@ GITHUB'DA SAQLANMASIN
 - proofs/ ichidagi to'lov skrinshotlari
 
 BULAR RENDER PERSISTENT DISK'DA SAQLANADI.
+
+
+DISKLESS RENDER DEPLOY (VAQTINCHALIK)
+Render Environment Variables: ALLOW_EPHEMERAL_STORAGE=true. Persistent Disk shart emas. Diqqat: CRM, buyurtmalar, uploads va proofs Render ephemeral filesystemida saqlanadi va deploy/restartdan keyin yo‘qolishi mumkin. Doimiy ma’lumot saqlash uchun keyinchalik tashqi DB/storage ulash zarur.
+
+
+DISKLESS RENDER DEPLOY (VAQTINCHALIK)
+Environment Variables: ALLOW_EPHEMERAL_STORAGE=true. DATABASE_PATH va PERSISTENT_DISK_PATH ni hozircha o‘rnatmang. Ma'lumotlar loyiha papkasidagi SQLite va uploads/proofs papkalarida saqlanadi. Render ephemeral filesystemida ular deploy/restartdan keyin yo‘qolishi mumkin.

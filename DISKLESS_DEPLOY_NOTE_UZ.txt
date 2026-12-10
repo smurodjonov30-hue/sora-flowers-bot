@@ -1,0 +1,8 @@
+SORA FLOWERS v9.1.1 — DISKLESS RENDER DEPLOY
+
+Render Persistent Disk ulanmasdan ishga tushirish: Environment Variables bo‘limiga ALLOW_EPHEMERAL_STORAGE=true qo‘shing.
+DATABASE_PATH va PERSISTENT_DISK_PATH ni hozircha o‘rnatmang (agar oldindan mavjud bo‘lsa, eski qiymatlarini o‘chirib qo‘ying). Kod avtomatik ravishda loyiha papkasidagi orders.sqlite3, uploads/ va proofs/ yo‘llaridan foydalanadi.
+
+MUHIM: Render Free/ephemeral filesystem doimiy saqlash emas. Deploy, restart yoki instance almashtirilganda CRM, buyurtmalar, rasmlar va to‘lov skrinshotlari yo‘qolishi mumkin. Hozirgi maqsad admin panelni ishga tushirish; doimiy ma'lumot saqlash alohida keyingi bosqichda tashqi database va storage bilan qilinadi.
+
+Deploydan oldin eski Render Environment Variables ichida DATABASE_PATH yoki PERSISTENT_DISK_PATH bo‘lsa, qiymatlarini tekshiring. Eski DB'dagi muhim ma'lumotlar kerak bo‘lsa, alohida backup oling.

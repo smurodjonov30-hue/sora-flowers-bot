@@ -18,18 +18,29 @@ WEBAPP_URL=os.getenv('WEBAPP_URL','')
 WEBHOOK_SECRET=os.getenv('WEBHOOK_SECRET','')
 IS_RENDER=os.getenv('RENDER','').lower()=='true'
 LEGACY_DATABASE_PATH=Path(os.getenv('LEGACY_DATABASE_PATH',str(BASE/'orders.sqlite3'))).resolve()
+PERSISTENT_DISK=None
+STORAGE_MODE='local'
 if IS_RENDER:
-    # Render instances are ephemeral. Never silently create a fresh CRM database
-    # outside the mounted persistent disk.
-    PERSISTENT_DISK=Path(os.getenv('PERSISTENT_DISK_PATH','/var/data')).resolve()
+    _disk_env=os.getenv('PERSISTENT_DISK_PATH','/var/data').strip() or '/var/data'
+    _disk_candidate=Path(_disk_env).resolve()
     _db_env=os.getenv('DATABASE_PATH','').strip()
-    DB=Path(_db_env).resolve() if _db_env else (PERSISTENT_DISK/'orders.sqlite3')
-    if not PERSISTENT_DISK.exists():
-        raise RuntimeError(f'Render Persistent Disk topilmadi: {PERSISTENT_DISK}. Disk ulang va PERSISTENT_DISK_PATH ni sozlang.')
-    try:
-        DB.relative_to(PERSISTENT_DISK)
-    except ValueError:
-        raise RuntimeError(f'DATABASE_PATH Persistent Disk ichida bo‘lishi kerak: {PERSISTENT_DISK}')
+    if _disk_candidate.exists() and _disk_candidate.is_dir():
+        PERSISTENT_DISK=_disk_candidate
+        DB=Path(_db_env).resolve() if _db_env else (PERSISTENT_DISK/'orders.sqlite3')
+        try:
+            DB.relative_to(PERSISTENT_DISK)
+        except ValueError:
+            raise RuntimeError(f'DATABASE_PATH Persistent Disk ichida bo‘lishi kerak: {PERSISTENT_DISK}')
+        STORAGE_MODE='persistent-disk'
+    elif os.getenv('ALLOW_EPHEMERAL_STORAGE','').lower()=='true':
+        # Diskless mode is intentionally opt-in. Data is stored on Render's
+        # ephemeral filesystem and can be lost after redeploy/restart.
+        DB=Path(_db_env).resolve() if _db_env else (BASE/'orders.sqlite3').resolve()
+        if _db_env and not (DB == BASE.resolve() or BASE.resolve() in DB.parents):
+            raise RuntimeError('Diskless rejimda DATABASE_PATH loyiha papkasi ichida bo‘lishi kerak.')
+        STORAGE_MODE='ephemeral'
+    else:
+        raise RuntimeError(f'Render Persistent Disk topilmadi: {_disk_candidate}. Disk ishlatmaslik uchun ALLOW_EPHEMERAL_STORAGE=true ni sozlang. Bu rejimda ma’lumotlar deploy/restartdan keyin yo‘qolishi mumkin.')
 else:
     DB=Path(os.getenv('DATABASE_PATH',str(BASE/'orders.sqlite3'))).resolve()
 SERVER_STARTED=time.strftime('%Y-%m-%d %H:%M UTC',time.gmtime())
@@ -61,19 +72,19 @@ def _migrate_legacy_runtime_data():
                     shutil.copy2(f,target)
 
 def _render_database_preflight():
-    if not IS_RENDER or (DB.exists() and DB.stat().st_size>0):
+    if not IS_RENDER or STORAGE_MODE=='ephemeral' or (DB.exists() and DB.stat().st_size>0):
         return
     legacy=LEGACY_DATABASE_PATH
-    marker=PERSISTENT_DISK/'.sora_flowers_initialized'
+    marker=(PERSISTENT_DISK/'.sora_flowers_initialized') if PERSISTENT_DISK else None
     if legacy.exists():
         return  # _migrate_legacy_runtime_data() will copy the old live DB first.
-    if marker.exists():
+    if marker and marker.exists():
         raise RuntimeError('Persistent Disk ichida CRM bazasi yo‘qoldi. Bo‘sh baza yaratish to‘xtatildi; zaxira nusxani tiklang.')
     if os.getenv('ALLOW_EMPTY_DATABASE','').lower()!='true':
-        raise RuntimeError('CRM bazasi topilmadi. Mavjud ma’lumotlarni tiklang yoki faqat yangi do‘kon uchun ALLOW_EMPTY_DATABASE=true ni bir marta sozlang.')
+        raise RuntimeError('CRM bazasi topilmadi. Mavjud ma’lumotlarni tiklang yoki yangi baza uchun ALLOW_EMPTY_DATABASE=true ni sozlang.')
 
 def _backup_database(keep=10):
-    """Consistent SQLite snapshot, including WAL contents, on the same persistent disk."""
+    """Consistent local SQLite snapshot. On Render ephemeral mode, backup is also ephemeral."""
     if not DB.exists() or DB.stat().st_size==0:
         return None
     backup_dir=DB.parent/'backups';backup_dir.mkdir(parents=True,exist_ok=True)
@@ -382,7 +393,7 @@ _migrate_legacy_runtime_data()
 _render_database_preflight()
 _backup_database()
 init_db()
-if IS_RENDER:
+if IS_RENDER and PERSISTENT_DISK is not None:
     (PERSISTENT_DISK/'.sora_flowers_initialized').touch(exist_ok=True)
 
 def product_key(name: str) -> str:
