@@ -125,6 +125,57 @@ SORA FLOWERS v6.8.3 — YANGI MAHSULOTLAR
 - Katalogga 6 ta yangi o‘simlik kompozitsiyasi qo‘shilgan.
 - Narxlar va ombor qoldiqlari ataylab 0 qilib qoldirilgan: Admin Panel’da haqiqiy narx va qoldiqni kiriting.
 - Rasmlar WebP formatida optimallashtirilgan.
-PK            �     
+PK            �     
 
 V6.8.5 KATALOG: №8–№25 mahsulotlari va optimallashtirilgan rasmlar server ishga tushganda avtomatik bazaga qo‘shiladi. Eski ma’lumotlar saqlanadi.
+
+
+========================================================================
+SORA FLOWERS — PREMIUM DESKTOP ADMIN VA MA'LUMOTLARNI SAQLASH
+========================================================================
+
+ADMIN PANEL DIZAYNI
+- Admin panel faqat Desktop boshqaruv interfeysi sifatida yangilandi.
+- Chap sidebar 260px fixed; pastki mobil navigatsiya HTML va JavaScript'dan olib tashlangan.
+- Dashboard, Buyurtmalar, Mahsulotlar, Ombor, Kategoriyalar, CRM, Hisobotlar,
+  Gift Card, Administratorlar va Sozlamalar bo'limlari saqlanadi.
+- Mavjud API, rollar, login, CRM amallari va biznes logikasi o'zgartirilmaydi.
+- Dashboard grafiklari real API weekly revenue ma'lumotidan SVG Area Chart chizadi.
+
+MUHIM: RENDER'DA CRM VA BUYURTMALAR YO'QOLMASLIGI
+SQLite fayli va yuklangan rasmlar GitHub repository ichida saqlanmasligi kerak.
+Render service uchun Persistent Disk ulang. Tavsiya etilgan sozlama:
+
+1. Render → Service → Disks → Add Disk.
+2. Mount Path: /var/data
+3. Environment Variables:
+   DATABASE_PATH=/var/data/orders.sqlite3
+   PERSISTENT_DISK_PATH=/var/data
+4. Mavjud production DB boshqa joyda bo'lsa, deploydan OLDIN uni backup qilib
+   Persistent Disk'ka ko'chiring. Yangi bo'sh orders.sqlite3 yaratib yubormang.
+5. uploads va proofs papkalari ham DATABASE_PATH joylashgan papka yonida
+   yaratiladi, shuning uchun mahsulot rasmlari va to'lov skrinshotlari ham
+   Persistent Disk ichida qoladi.
+6. Yangi kod server ishga tushganda SQLite online backup API orqali
+   backups/ papkasiga snapshot oladi va oxirgi 10 nusxani saqlaydi.
+7. Admin → Sozlamalar → Ma'lumotlar xavfsizligi bo'limida Owner bazaning
+   SQLite zaxira nusxasini yuklab olishi mumkin.
+
+XAVFSIZ FAIL-CLOSED HIMOYA
+- Render'da Persistent Disk ulanmagan bo'lsa server ishga tushmaydi.
+- DATABASE_PATH Persistent Disk tashqarisida bo'lsa server ishga tushmaydi.
+- Persistent Disk avval ishga tushirilgan bo'lsa, keyingi deployda DB fayli
+  yo'qolganida server bo'sh CRM bazasi yaratmaydi; xato bilan to'xtaydi.
+- Mutlaqo yangi do'kon o'rnatilayotgan bo'lsa ALLOW_EMPTY_DATABASE=true ni
+  faqat birinchi ishga tushirish uchun qo'ying; marker yaratilgach o'chiring.
+- Mavjud production ma'lumotlari bo'lsa ALLOW_EMPTY_DATABASE bilan bo'sh baza
+  ochmang. Avval eski DB backupini tiklang.
+
+GITHUB'DA SAQLANMASIN
+- .env
+- orders.sqlite3 va uning -wal/-shm fayllari
+- backups/
+- uploads/ ichidagi foydalanuvchi yuklagan fayllar
+- proofs/ ichidagi to'lov skrinshotlari
+
+BULAR RENDER PERSISTENT DISK'DA SAQLANADI.

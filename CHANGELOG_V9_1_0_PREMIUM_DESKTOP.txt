@@ -1,0 +1,48 @@
+SORA FLOWERS v9.1.0 — PREMIUM DESKTOP ADMIN + CRM DATA SAFETY
+Sana: 2026-12-10
+
+ADMIN PANEL
+- Admin panel premium Desktop-first dizaynga o'tkazildi.
+- 260px fixed forest-green sidebar, barcha role-based bo'limlar saqlandi.
+- Header glassmorphism, global search, notifications va profil bloki qo'shildi.
+- Dashboard real API weekly revenue ma'lumotlari asosida smooth SVG Area Chart ko'rsatadi.
+- Status badge, card, table hover, button, drawer va input dizaynlari yangilandi.
+- Light theme majburiy qilindi; dark mode toggle olib tashlandi.
+- Bottom navigation HTML va JavaScript generatsiyasidan olib tashlandi.
+- Mobil max-width media query qoidalari olib tashlandi.
+- Global search buyurtma, mahsulot va CRM mijozlarini mavjud admin API orqali qidiradi.
+
+DATA PERSISTENCE / CRM
+- Render'da DATABASE_PATH faqat Persistent Disk ichida bo'lishi tekshiriladi.
+- PERSISTENT_DISK_PATH default /var/data.
+- DATABASE_PATH berilmagan bo'lsa /var/data/orders.sqlite3 ishlatiladi.
+- Render Persistent Disk yo'q bo'lsa server xavfsizlik uchun start bo'lmaydi.
+- Old app-folder orders.sqlite3 mavjud bo'lsa, yangi persistent DB yo'q paytda SQLite backup API orqali ko'chirishga urinish bor.
+- Birinchi yangi o'rnatishda DB yo'q bo'lsa ALLOW_EMPTY_DATABASE=true talab qilinadi.
+- Oldin ishga tushgan persistent diskda DB yo'qolsa server bo'sh CRM bazasini yaratmaydi; fail-closed.
+- uploads va proofs DB joylashgan persistent disk yonida saqlanadi.
+- Server startida SQLite online backup snapshot yaratiladi; oxirgi 10 backup saqlanadi.
+- Owner uchun Admin → Sozlamalar ichida SQLite backup yuklab olish funksiyasi qo'shildi.
+- .gitignore qo'shildi: .env, SQLite, backup, uploads va proofs fayllari GitHub'ga commit qilinmasin.
+
+SAQLANGAN FUNKSIYALAR
+- Login, role permissions, dashboard API, orders, products, inventory, categories, CRM,
+  reports, gift cards, admins, settings, to'lov skrinshotlari va mavjud backend CRUD.
+- CRM customers, crm_meta, crm_notes, crm_tasks, crm_messages jadvallariga schema o'zgarishi kiritilmadi.
+- Ma'lumotlar bazasini yangilash yoki CRM mijozlarini qayta yaratish bajarilmadi.
+
+TEKSHIRUV
+- server.py Python compile muvaffaqiyatli.
+- Admin inline JavaScript Node syntax check muvaffaqiyatli.
+- FastAPI smoke test: /, /admin/, /api/products, admin settings va owner backup endpoint.
+- Render preflight: disk yo'q bo'lsa start bloklanishi tekshirildi.
+- ALLOW_EMPTY_DATABASE bilan yangi install va marker yaratish tekshirildi.
+- Ikkinchi restart/importdan keyin CRM customer row saqlanishi va backup yaratilishi tekshirildi.
+- Root admin/index.html va static/admin/index.html bir xil.
+
+MUHIM PRODUCTION QADAM
+- Deploydan oldin Render Settings'da Persistent Disk Mount Path=/var/data bo'lishi kerak.
+- DATABASE_PATH=/var/data/orders.sqlite3
+- PERSISTENT_DISK_PATH=/var/data
+- Mavjud production DB boshqa joyda bo'lsa, avval backup va bir martalik ko'chirish bajarilsin.
+- ALLOW_EMPTY_DATABASE faqat mutlaqo yangi install uchun birinchi startda true qilinadi, keyin o'chiriladi.

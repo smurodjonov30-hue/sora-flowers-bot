@@ -1,4 +1,4 @@
-import os, json, hmac, hashlib, time, sqlite3, secrets, base64, mimetypes, re, threading, collections, asyncio
+import os, json, hmac, hashlib, time, sqlite3, secrets, base64, mimetypes, re, threading, collections, asyncio, shutil
 from urllib.parse import parse_qsl
 from pathlib import Path
 from fastapi import FastAPI, Header, HTTPException, Request
@@ -16,9 +16,83 @@ ADMIN_CHAT_ID=os.getenv('ADMIN_CHAT_ID','')
 BOT_USERNAME=os.getenv('BOT_USERNAME','')
 WEBAPP_URL=os.getenv('WEBAPP_URL','')
 WEBHOOK_SECRET=os.getenv('WEBHOOK_SECRET','')
-DB=Path(os.getenv('DATABASE_PATH',str(BASE/'orders.sqlite3')))
+IS_RENDER=os.getenv('RENDER','').lower()=='true'
+LEGACY_DATABASE_PATH=Path(os.getenv('LEGACY_DATABASE_PATH',str(BASE/'orders.sqlite3'))).resolve()
+if IS_RENDER:
+    # Render instances are ephemeral. Never silently create a fresh CRM database
+    # outside the mounted persistent disk.
+    PERSISTENT_DISK=Path(os.getenv('PERSISTENT_DISK_PATH','/var/data')).resolve()
+    _db_env=os.getenv('DATABASE_PATH','').strip()
+    DB=Path(_db_env).resolve() if _db_env else (PERSISTENT_DISK/'orders.sqlite3')
+    if not PERSISTENT_DISK.exists():
+        raise RuntimeError(f'Render Persistent Disk topilmadi: {PERSISTENT_DISK}. Disk ulang va PERSISTENT_DISK_PATH ni sozlang.')
+    try:
+        DB.relative_to(PERSISTENT_DISK)
+    except ValueError:
+        raise RuntimeError(f'DATABASE_PATH Persistent Disk ichida bo‘lishi kerak: {PERSISTENT_DISK}')
+else:
+    DB=Path(os.getenv('DATABASE_PATH',str(BASE/'orders.sqlite3'))).resolve()
 SERVER_STARTED=time.strftime('%Y-%m-%d %H:%M UTC',time.gmtime())
 DB.parent.mkdir(parents=True,exist_ok=True)
+UPLOAD_DIR=DB.parent/'uploads'
+PROOF_DIR=DB.parent/'proofs'
+UPLOAD_DIR.mkdir(parents=True,exist_ok=True)
+PROOF_DIR.mkdir(parents=True,exist_ok=True)
+
+def _migrate_legacy_runtime_data():
+    """One-time copy from the old app-folder DB into the persistent disk if needed."""
+    legacy=LEGACY_DATABASE_PATH
+    if (DB.exists() and DB.stat().st_size>0) or not legacy.exists() or legacy.resolve()==DB.resolve():
+        return
+    if DB.exists() and DB.stat().st_size==0:
+        DB.unlink()
+    src=sqlite3.connect(str(legacy))
+    dst=sqlite3.connect(str(DB))
+    try:
+        src.backup(dst)
+    finally:
+        dst.close();src.close()
+    for folder in ('uploads','proofs'):
+        old=legacy.parent/folder;new=DB.parent/folder
+        if old.exists() and old.resolve()!=new.resolve():
+            for f in old.iterdir():
+                target=new/f.name
+                if f.is_file() and not target.exists():
+                    shutil.copy2(f,target)
+
+def _render_database_preflight():
+    if not IS_RENDER or (DB.exists() and DB.stat().st_size>0):
+        return
+    legacy=LEGACY_DATABASE_PATH
+    marker=PERSISTENT_DISK/'.sora_flowers_initialized'
+    if legacy.exists():
+        return  # _migrate_legacy_runtime_data() will copy the old live DB first.
+    if marker.exists():
+        raise RuntimeError('Persistent Disk ichida CRM bazasi yo‘qoldi. Bo‘sh baza yaratish to‘xtatildi; zaxira nusxani tiklang.')
+    if os.getenv('ALLOW_EMPTY_DATABASE','').lower()!='true':
+        raise RuntimeError('CRM bazasi topilmadi. Mavjud ma’lumotlarni tiklang yoki faqat yangi do‘kon uchun ALLOW_EMPTY_DATABASE=true ni bir marta sozlang.')
+
+def _backup_database(keep=10):
+    """Consistent SQLite snapshot, including WAL contents, on the same persistent disk."""
+    if not DB.exists() or DB.stat().st_size==0:
+        return None
+    backup_dir=DB.parent/'backups';backup_dir.mkdir(parents=True,exist_ok=True)
+    stamp=time.strftime('%Y%m%d_%H%M%S',time.gmtime())+'_'+str(time.time_ns()%1000000).zfill(6)
+    target=backup_dir/f'orders_{stamp}.sqlite3'
+    temp=target.with_suffix('.tmp')
+    src=sqlite3.connect(f'file:{DB}?mode=ro',uri=True,timeout=20)
+    dst=sqlite3.connect(str(temp),timeout=20)
+    try:
+        src.backup(dst)
+        dst.commit()
+    finally:
+        dst.close();src.close()
+    os.replace(temp,target)
+    old=sorted(backup_dir.glob('orders_*.sqlite3'),key=lambda x:x.stat().st_mtime,reverse=True)
+    for item in old[keep:]:
+        try:item.unlink()
+        except OSError:pass
+    return target
 
 # ---- v7: xavfsiz va barqaror SQLite ulanishi (har safar yopiladi, WAL, timeout) ----
 class _Conn(sqlite3.Connection):
@@ -53,7 +127,7 @@ def _client_ip(request):
     return request.client.host if request.client and request.client.host else 'unknown'
 
 # ---- v7: rasmlar bazaga emas, diskka saqlanadi ----
-UPLOAD_DIR=DB.parent/'uploads'; UPLOAD_DIR.mkdir(parents=True,exist_ok=True)
+
 _IMG_RE=re.compile(r'^data:image/(png|jpeg|jpg|webp|gif);base64,(.+)$',re.S)
 def _img_to_file(data_uri):
     m=_IMG_RE.match(str(data_uri))
@@ -122,7 +196,7 @@ def _migrate_data_images():
     except Exception as e: print('img migrate failed',type(e).__name__)
 
 # ---- v8: to'lov skrinshotlari (ochiq papkada EMAS, faqat admin token bilan ochiladi) ----
-PROOF_DIR=DB.parent/'proofs'; PROOF_DIR.mkdir(parents=True,exist_ok=True)
+
 _PROOF_RE=re.compile(r'^data:image/(png|jpeg|jpg|webp);base64,(.+)$',re.S)
 def _save_proof(data_uri):
     m=_PROOF_RE.match(str(data_uri))
@@ -304,7 +378,12 @@ def load_catalog():
     if not match:
         raise RuntimeError('index.html ichida katalog ma’lumoti topilmadi')
     return json.loads(match.group(1))
+_migrate_legacy_runtime_data()
+_render_database_preflight()
+_backup_database()
 init_db()
+if IS_RENDER:
+    (PERSISTENT_DISK/'.sora_flowers_initialized').touch(exist_ok=True)
 
 def product_key(name: str) -> str:
     return hashlib.sha1(str(name).encode('utf-8')).hexdigest()[:16]
@@ -1640,6 +1719,16 @@ def admin_settings(x_admin_key:str=Header(default='')):
     d['server_started_at']=SERVER_STARTED
     d['db_path']=str(DB)
     return d
+
+@app.get('/api/admin/backup')
+def download_admin_backup(x_admin_key:str=Header(default='')):
+    admin=_admin_guard(x_admin_key,'settings')
+    if admin.get('role')!='owner':
+        raise HTTPException(403,'Bazani yuklab olish faqat Owner uchun ruxsat etilgan.')
+    path=_backup_database()
+    if not path or not path.is_file():
+        raise HTTPException(404,'Zaxira nusxa yaratilmadi.')
+    return _FileResponse(path,media_type='application/vnd.sqlite3',filename='sora_flowers_backup_'+time.strftime('%Y%m%d_%H%M%S',time.gmtime())+'.sqlite3',headers={'Cache-Control':'private, no-store'})
 
 @app.put('/api/admin/settings')
 def update_admin_settings(payload:dict,x_admin_key:str=Header(default='')):
