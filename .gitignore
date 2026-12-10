@@ -1,0 +1,16 @@
+# Secrets and runtime data — never commit customer records
+.env
+.env.*
+!.env.example
+orders.sqlite3
+orders.sqlite3-*
+*.sqlite3
+*.sqlite3-*
+backups/
+uploads/*
+!uploads/.gitkeep
+proofs/*
+!proofs/.gitkeep
+__pycache__/
+*.py[cod]
+.DS_Store
