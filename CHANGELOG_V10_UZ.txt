@@ -1,0 +1,45 @@
+SORA FLOWERS v10.0 — RASM BO'YICHA GUL QIDIRISH
+
+QANDAY ISHLAYDI
+Mijoz botga yoqqan gul rasmini yuboradi (yoki mini app'dagi "📷 Rasm bilan qidirish" tugmasini bosadi). AI rasmni ko'radi va
+FAQAT sizning katalogingizdagi gullar orasidan mosini tanlaydi. Gul bormi-yo'qmi (omborda, narx) — AI emas, BAZA hal qiladi.
+
+JAVOBLAR
+- ✅ Aynan shu bor (ishonch >= 75% va omborda bor): rasm, nom, narx, "Mini app'da ochish" tugmasi.
+- 🌿 Shu turdagi gul bor, idishi/kompozitsiyasi boshqa (ishonch >= 50%): 4 tagacha variant.
+- ⏳ Bor, lekin tugagan: "Kelganda xabar bering" tugmasi. Siz omborga son kiritganda mijozga avtomatik xabar boradi.
+- ❌ Yo'q: "Operatorga yuborish" tugmasi. Rasm adminlar guruhiga tushadi, CRM'da mijoz kartochkasiga izoh yoziladi.
+- Rasmda o'simlik bo'lmasa, AI ishlamasa, limit tugasa: tushunarli xabar + operatorga yuborish imkoni.
+Javoblar mijoz tilida (UZ/RU/EN). Chegaralar (75% / 50%) admin paneldan o'zgartiriladi.
+
+HIMOYA
+- AI uydirgan (katalogda yo'q) ID'lar tashlab yuboriladi. Rasm/katalog ichidagi yozuv "ko'rsatma" sifatida qabul qilinmaydi.
+- Mijoz rasmi serverda SAQLANMAYDI: faqat Telegram file_id saqlanadi. Admin rasmni tokenli so'rov orqali Telegram'dan ko'radi.
+- Limit: bir mijozga soatiga 5 ta (o'zgartiriladi), umumiy kuniga 300 ta. Albomdan faqat bitta rasm qidiriladi.
+- API kaliti faqat Render env'da; xato xabarlarida va logda ko'rinmaydi.
+
+ADMIN PANEL > "Rasm qidiruv" (📷)
+- Hisobot: qidiruvlar, topildi, yo'q, operatorga yuborilgan, kutayotganlar, taxminiy xarajat, 14 kunlik grafik,
+  "QIDIRILGAN, LEKIN YO'Q GULLAR" (mijozlar nimani so'rayapti — nimani olib kelish kerak), ko'p topilgan gullar.
+- So'rovlar: mijoz rasmi (tokenli), AI taxmini, Telegram havolasi, telefon, izoh, "Bajarildi".
+- Sozlamalar: yoqish/o'chirish, chegaralar, limitlar, model, "Kalitni tekshirish" tugmasi.
+- Mahsulot formasiga "Kalit so'zlar" maydoni (AI aniqroq tanlashi uchun, masalan: monstera, deliciosa, монстера).
+- Dashboard banneri va menyu belgisida yangi rasm so'rovlari soni.
+
+BOT / MINI APP
+- /start matniga "📷 rasm yuboring" qo'shildi. Mini app: kamera tugmasi (home ekran), natijalar oynasi, ?p=<mahsulot> havola orqali
+  to'g'ridan-to'g'ri mahsulot sahifasi ochiladi (botdagi tugma shuni ishlatadi).
+
+SERVER
+- Yangi jadvallar: vs_searches, vs_leads, vs_waitlist; products.keywords. Eski ma'lumotlarga tegilmaydi.
+- Yangi: POST /api/visual-search, /lead, /waitlist (mini app); /api/admin/vs/* (admin).
+
+SOZLASH (3 qadam)
+1) console.anthropic.com'da API kalit oling (Claude ilovasi obunasidan alohida to'lanadi).
+2) Render > Environment: ANTHROPIC_API_KEY=... ; WEBAPP_URL=https://<netlify-manzilingiz> (botdagi tugma uchun).
+3) Admin > Rasm qidiruv > Sozlamalar > "Kalitni va modelni tekshirish".
+
+TEKSHIRILMAGAN (ochiq aytamiz)
+- Haqiqiy Anthropic API'ga so'rov sinalmagan (sinov muhitida kalit yo'q): so'rov shakli va javoblar qayta ishlash soxta server bilan sinalgan.
+  Birinchi ishga tushirishda "Kalitni tekshirish" tugmasini va 3-4 ta haqiqiy rasmni sinab ko'ring; kerak bo'lsa chegaralarni sozlang.
+- Telegram'ning sendPhoto'si mahsulot rasmini (.webp) qabul qilmasa, bot rasmsiz matnli kartochka yuboradi (xato bo'lmaydi).
