@@ -997,7 +997,8 @@ ADMIN_ROLES={
  'administrator': {'dashboard','products','categories','orders','inventory','customers','reports','gift_cards','settings','crm_send'},
  'manager': {'dashboard','products','categories','orders','inventory','customers','reports','crm_send'},
  'operator': {'dashboard','orders','customers'}
-}def _admin_token(payload:dict):
+}
+def _admin_token(payload:dict):
     secret=(os.getenv('ADMIN_API_KEY','') or BOT_TOKEN).encode()
     if not secret: raise HTTPException(503,'Admin autentifikatsiyasi sozlanmagan.')
     raw=base64.urlsafe_b64encode(json.dumps(payload,separators=(',',':')).encode()).decode().rstrip('=')
@@ -1997,6 +1998,7 @@ def _vs_download_tg(file_id):
 def _vs_item_text(it,T):
     price=('%s %s'%(f"{it['price']:,}".replace(',',' '),T['sum'])) if it['price'] else ''
     return '\n'.join(x for x in [it['name']+(' '+T['out'] if it['out'] else ''),('💰 '+price) if price else '',('🌿 '+it['category']) if it['category'] else ''] if x)
+
 def _vs_send_items(chat_id,items,T):
     for it in items:
         kb={'inline_keyboard':[[{'text':T['btn_open'],'web_app':{'url':_vs_app_url(it['id'])}}]]} if WEBAPP_URL else None
