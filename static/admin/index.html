@@ -2,7 +2,6 @@
 <html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#B94A68"><title>Sora Flowers — Premium Admin</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#f7f2ec;--cd:#fff;--tx:#2b2326;--mu:#7a6b70;--pr:#b94a68;--pr2:#e58b69;--ok:#2f7d4f;--wa:#b86e0a;--bad:#c0392b;--bd:rgba(43,35,38,.09);--sh:0 8px 28px rgba(43,35,38,.07);--soft:rgba(185,74,104,.08);--r:16px;color-scheme:light}
-:root[data-theme=dark]{--bg:#161214;--cd:#221b1e;--tx:#f3eaed;--mu:#a8979d;--bd:rgba(255,255,255,.09);--sh:0 8px 28px rgba(0,0,0,.35);--soft:rgba(229,139,105,.12);color-scheme:dark}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif}
 [hidden]{display:none!important}
@@ -85,7 +84,6 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}table.t th{font-size:
  --ok:#477A58;--wa:#B58A3A;--bad:#B94A52;--bd:#F0E7E3;--soft:#F9E9ED;
  --sh:0 20px 40px rgba(0,0,0,.035);--r:24px;color-scheme:light
 }
-:root[data-theme=dark]{--bg:#F8F5F2;--cd:#FFFFFF;--tx:#2E2528;--mu:#7A6B70;--bd:#F0E7E3;--sh:0 20px 40px rgba(0,0,0,.035);--soft:#F9E9ED;color-scheme:light}
 html,body{min-width:1120px;background:var(--bg);font-family:Inter,Arial,sans-serif;color:var(--tx)}
 h1,h2,h3,.brand-copy b{font-family:Fraunces,Georgia,serif;letter-spacing:-.025em}
 #shell{display:block;min-height:100vh}
@@ -166,26 +164,68 @@ input:focus,select:focus,textarea:focus{border-color:#D77B91;box-shadow:0 0 0 3p
 #toasts{top:20px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
+
+/* ===== UI polish: refined icons, explicit actions, custom CRM sorting ===== */
+html,body{min-width:1200px}
+#side{position:fixed;display:flex!important;flex-direction:column;width:260px;min-height:100vh;height:100vh;overflow-y:auto}
+#main{margin-left:260px;width:calc(100% - 260px)}
+#tabbar{display:none!important}
+.brand{padding-bottom:30px}
+.brand-mark,.side-avatar,.top-avatar,.login-brand{display:grid;place-items:center;flex:none;background:linear-gradient(145deg,#E5B869,#F3DDA8);color:#2B4C3B;border-radius:14px}
+.brand-mark{width:43px;height:43px;box-shadow:0 8px 20px rgba(229,184,105,.18)}
+.brand-copy small{display:none!important}
+.ui-icon{display:block;flex:none}
+.nv .ic{width:24px;display:grid;place-items:center;color:currentColor}
+.nv .ic .ui-icon{width:19px;height:19px}
+.side-avatar,.top-avatar{width:40px;height:40px;border-radius:13px}
+.side-identity small{font-size:10px;color:rgba(255,255,255,.64);text-transform:none;letter-spacing:.02em}
+.side-exit{display:flex;align-items:center;gap:7px;border:1px solid rgba(255,255,255,.17);border-radius:10px;padding:8px 10px;color:#fff;background:rgba(255,255,255,.08);font:600 11px Inter,sans-serif;white-space:nowrap}
+.side-exit:hover{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.3)}
+.top-profile{min-width:220px}
+.top-profile-copy small{text-transform:none}
+.top-logout{display:inline-flex;align-items:center;gap:6px;border:1px solid #EADDE0;border-radius:10px;background:#fff;color:#8D465A;padding:8px 10px;font:600 11px Inter,sans-serif;cursor:pointer;white-space:nowrap;transition:all .18s}
+.top-logout:hover{background:#FBEFF2;border-color:#E7C5CE;color:#A43C5A}
+.ib .ui-icon{margin:auto}
+.global-search>span{display:grid;place-items:center}
+.global-result .thumb{position:relative;width:58px;height:58px;border-radius:13px;background:#F8EDEF;color:#B94A68;display:grid;place-items:center;overflow:hidden;flex:none}
+.global-result .thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#F8EDEF}
+.global-result .thumb .ui-icon{position:relative;z-index:0}
+.global-result .thumb img:not([src]),.global-result .thumb img[src=""]{display:none}
+.global-result .gr-open{color:#B94A68;display:grid;place-items:center}
+.global-result{min-height:78px}
+.crm-sort{position:relative;flex:none;width:190px}
+.crm-sort-trigger{width:100%;height:44px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 14px;border:1px solid #E8D8D9;border-radius:14px;background:#fff;color:#47383D;font:600 12px Inter,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(80,40,50,.035);transition:border-color .18s,box-shadow .18s}
+.crm-sort-trigger:hover,.crm-sort-trigger[aria-expanded=true]{border-color:#D58A9D;box-shadow:0 0 0 3px rgba(185,74,104,.08)}
+.crm-sort-trigger .ui-icon{transform:rotate(90deg);color:#A66A7A}
+.crm-sort-menu{position:absolute;top:calc(100% + 8px);right:0;z-index:80;width:100%;padding:6px;background:rgba(255,255,255,.98);border:1px solid #EFE3E3;border-radius:15px;box-shadow:0 18px 42px rgba(55,34,40,.14);backdrop-filter:blur(16px);animation:sortIn .14s ease-out}
+.crm-sort-menu[hidden]{display:none!important}
+.crm-sort-menu button{width:100%;min-height:39px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:0;border-radius:10px;background:transparent;color:#6B5A60;text-align:left;font:500 12px Inter,sans-serif;cursor:pointer;transition:background .15s,color .15s}
+.crm-sort-menu button:hover{background:#FBEFF2;color:#A43C5A}
+.crm-sort-menu button.active{background:#F7E6EA;color:#A43C5A;font-weight:700}
+.login-brand{width:62px;height:62px;border-radius:20px;box-shadow:0 10px 22px rgba(229,184,105,.2)}
+@keyframes sortIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.crm-sort-menu{animation:none}}
+
 </style></head><body>
-<div id="login"><form class="card lg col" id="lf" autocomplete="on"><div><div class="logo">🌿</div><h1>Sora Flowers</h1><div class="muted">Admin panelga kirish</div></div>
+<div id="login"><form class="card lg col" id="lf" autocomplete="on"><div><div class="login-brand"><svg class="ui-icon" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21c-1-5-1-8 0-12"/><path d="M12 14C6 14 4 11 4 6c5 0 8 3 8 8Z"/><path d="M12 11c0-5 3-8 8-8 0 5-3 8-8 8Z"/><path d="M12 18c-3 0-5-2-5-5 3 0 5 2 5 5Z"/></svg></div><h1>Sora Flowers</h1><div class="muted">Admin panelga kirish</div></div>
 <div><label for="u">Login</label><input id="u" autocomplete="username" value="owner"></div>
 <div><label for="p">Parol</label><div class="pw"><input id="p" type="password" autocomplete="current-password"><button type="button" data-act="showpw" aria-label="Parolni ko‘rsatish">👁</button></div></div>
 <div class="err" id="le" hidden></div><button class="btn" id="lb" type="submit">Kirish</button></form></div>
 <div id="shell" hidden>
 <aside id="side">
- <div class="brand"><span class="brand-mark">✿</span><span class="brand-copy"><b>SORA FLOWERS</b><small>Business workspace</small></span></div>
+ <div class="brand"><span class="brand-mark"><svg class="ui-icon" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21c-1-5-1-8 0-12"/><path d="M12 14C6 14 4 11 4 6c5 0 8 3 8 8Z"/><path d="M12 11c0-5 3-8 8-8 0 5-3 8-8 8Z"/><path d="M12 18c-3 0-5-2-5-5 3 0 5 2 5 5Z"/></svg></span><span class="brand-copy"><b>SORA FLOWERS</b></span></div>
  <div class="side-label">ASOSIY BOSHQARUV</div>
  <nav id="nav" class="col" style="gap:6px"></nav>
- <div class="side-bottom"><div class="side-avatar" id="side-avatar">SF</div><div class="side-identity"><b id="side-user">Administrator</b><small id="side-role">Owner account</small></div><button class="side-exit" data-act="logout" title="Chiqish" aria-label="Chiqish">↗</button></div>
+ <div class="side-bottom"><div class="side-avatar" id="side-avatar"><svg class="ui-icon" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21c-1-5-1-8 0-12"/><path d="M12 14C6 14 4 11 4 6c5 0 8 3 8 8Z"/><path d="M12 11c0-5 3-8 8-8 0 5-3 8-8 8Z"/><path d="M12 18c-3 0-5-2-5-5 3 0 5 2 5 5Z"/></svg></div><div class="side-identity"><b id="side-user">Sora Flowers</b><small id="side-role">Boshqaruv hisobi</small></div><button class="side-exit" data-act="logout" title="Tizimdan chiqish" aria-label="Tizimdan chiqish"><svg class="ui-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/></svg><span>Chiqish</span></button></div>
 </aside>
 <div id="main">
 <header id="top">
  <div class="top-heading"><div class="top-eyebrow">SORA FLOWERS / MANAGEMENT</div><h1 id="ttl">Boshqaruv paneli</h1></div>
  <div class="top-actions">
-  <div class="global-search"><span>⌕</span><input id="global-search" type="search" placeholder="Buyurtma, mijoz yoki mahsulot..." autocomplete="off"><kbd>⌘ K</kbd><div id="global-results" class="global-results" hidden></div></div>
-  <button class="ib notification-btn" data-act="notifications" title="Bildirishnomalar" aria-label="Bildirishnomalar">♧<i id="top-notice" hidden></i></button>
-  <button class="ib" data-act="refresh" title="Yangilash" aria-label="Yangilash">↻</button>
-  <div class="top-profile"><div class="top-avatar" id="top-avatar">SF</div><div class="top-profile-copy"><b id="top-user">Administrator</b><small id="top-role">Owner</small></div><button class="profile-exit" data-act="logout" title="Chiqish">⌄</button></div>
+  <div class="global-search"><span><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></span><input id="global-search" type="search" placeholder="Buyurtma, mijoz yoki mahsulot..." autocomplete="off"><kbd>⌘ K</kbd><div id="global-results" class="global-results" hidden></div></div>
+  <button class="ib notification-btn" data-act="notifications" title="Bildirishnomalar" aria-label="Bildirishnomalar"><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg><i id="top-notice" hidden></i></button>
+  <button class="ib" data-act="refresh" title="Yangilash" aria-label="Yangilash"><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12-3"/></svg></button>
+  <div class="top-profile"><div class="top-avatar" id="top-avatar"><svg class="ui-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21c-1-5-1-8 0-12"/><path d="M12 14C6 14 4 11 4 6c5 0 8 3 8 8Z"/><path d="M12 11c0-5 3-8 8-8 0 5-3 8-8 8Z"/><path d="M12 18c-3 0-5-2-5-5 3 0 5 2 5 5Z"/></svg></div><div class="top-profile-copy"><b id="top-user">Sora Flowers</b><small id="top-role">Boshqaruv hisobi</small></div><button class="top-logout" data-act="logout" title="Tizimdan chiqish"><svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 15l5-5-5-5"/><path d="M15 12H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/></svg><span>Chiqish</span></button></div>
  </div>
 </header>
 <main id="view"></main>
@@ -205,13 +245,37 @@ const STC={'Yangi':'bl','Qabul qilindi':'wa','Tayyorlanmoqda':'','Yetkazishga be
 const stn=s=>(s==='new'||!s)?'Yangi':(s==='cancelled'?'Bekor qilindi':s);
 const DL={standard:'Standard',express:'Tezkor',bts:'BTS pochta'};
 const PAY={'':'Naqd (yetkazilganda)',pending:'Kutilmoqda',confirmed:'Tasdiqlangan',rejected:'Rad etilgan'};
-const PAGES={dashboard:['Boshqaruv paneli','▦','dashboard'],orders:['Buyurtmalar','🧾','orders'],products:['Mahsulotlar','🪴','products'],inventory:['Ombor','📦','inventory'],categories:['Kategoriyalar','🗂','categories'],customers:['Mijozlar · CRM','👥','customers'],reports:['Hisobotlar','📈','reports'],'gift-cards':['Gift Card','🎁','gift_cards'],admins:['Administratorlar','🔐','admins'],settings:['Sozlamalar','⚙️','settings']};
+
+function uiIcon(name,size=19){
+ const paths={
+  dashboard:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  orders:'<path d="M8 4h8"/><path d="M8 8h8"/><path d="M8 12h5"/><path d="M6 3H5a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-1"/><path d="M9 2h6v4H9z"/>',
+  products:'<path d="M12 22V11"/><path d="M12 14c-5 0-8-3-8-8 5 0 8 3 8 8Z"/><path d="M12 11c0-5 3-8 8-8 0 5-3 8-8 8Z"/><path d="M12 18c-3 0-5-2-5-5 3 0 5 2 5 5Z"/>',
+  inventory:'<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 8 9 5 9-5"/><path d="M3 8v10l9 5 9-5V8"/><path d="M12 13v10"/>',
+  categories:'<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21z"/><path d="M4 5.5v13A2.5 2.5 0 0 1 6.5 16H20"/><path d="M8 7h8M8 10h6"/>',
+  customers:'<path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  reports:'<path d="M3 3v18h18"/><path d="m7 14 4-4 4 3 6-7"/><path d="M17 6h4v4"/>',
+  gift:'<rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18"/><path d="M12 8H7.5a2.5 2.5 0 1 1 2.5-2.5V8Zm0 0h4.5A2.5 2.5 0 1 0 14 5.5V8Z"/>',
+  admins:'<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/>',
+  settings:'<circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.7 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.7-1.4-2.4 1.4-1.1a7 7 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.7-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.7 1l1.7-.7 1.4 2.4-1.4 1.1a7 7 0 0 1 0 2Z"/>',
+  search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+  bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/>',
+  refresh:'<path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12-3"/>',
+  logout:'<path d="M10 17l5-5-5-5"/><path d="M15 12H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/>',
+  chevron:'<path d="m6 9 6 6 6-6"/>',
+  check:'<path d="m5 12 4 4L19 6"/>',
+  brand:'<path d="M12 21c-1-5-1-8 0-12"/><path d="M12 14C6 14 4 11 4 6c5 0 8 3 8 8Z"/><path d="M12 11c0-5 3-8 8-8 0 5-3 8-8 8Z"/><path d="M12 18c-3 0-5-2-5-5 3 0 5 2 5 5Z"/>'
+ };
+ return `<svg class="ui-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]||paths.brand}</svg>`;
+}
+
+const PAGES={dashboard:['Boshqaruv paneli','dashboard','dashboard'],orders:['Buyurtmalar','orders','orders'],products:['Mahsulotlar','products','products'],inventory:['Ombor','inventory','inventory'],categories:['Kategoriyalar','categories','categories'],customers:['Mijozlar · CRM','customers','customers'],reports:['Hisobotlar','reports','reports'],'gift-cards':['Gift Card','gift','gift_cards'],admins:['Administratorlar','admins','admins'],settings:['Sozlamalar','settings','settings']};
 const ROLES={owner:Object.keys(PAGES),administrator:['dashboard','products','categories','orders','inventory','customers','reports','gift-cards','settings'],manager:['dashboard','products','categories','orders','inventory','customers','reports'],operator:['dashboard','orders','customers']};
 const allowed=()=>ROLES[role]||ROLES.operator;
 
 function fmtDT(s){if(!s)return'—';const d=new Date(String(s).replace(' ','T')+(/[zZ+]/.test(s)?'':'Z'));if(isNaN(d))return esc(s);return d.toLocaleString('ru-RU',{timeZone:'Asia/Tashkent',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}
 function toast(m,t){const e=document.createElement('div');e.className='ts '+(t||'');e.textContent=m;$('#toasts').appendChild(e);setTimeout(()=>e.remove(),t==='bad'?5200:2800)}
-function imgSrc(u){u=String(u||'');return /^(https?:\/\/|data:image\/(?:png|jpeg|jpg|webp|gif);base64,)/i.test(u)?u:(u.startsWith('/')&&!u.startsWith('//')?API+u:'')}
+function imgSrc(u){u=String(u||'').trim();if(/^(https?:\/\/|data:image\/(?:png|jpeg|jpg|webp|gif);base64,)/i.test(u))return u;if(u.startsWith('/')&&!u.startsWith('//'))return API+u;if(/^(?:static\/|products\/|uploads\/)/i.test(u))return API+'/'+u;return ''}
 async function api(path,o={}){const c=new AbortController(),t=setTimeout(()=>c.abort(),45000);let r;
  try{r=await fetch(API+path,{...o,signal:c.signal,headers:{'Content-Type':'application/json','X-Admin-Key':token,...(o.headers||{})}})}
  catch(e){throw new Error(e.name==='AbortError'?'Server javob bermadi (uyg‘onayotgan bo‘lishi mumkin). Qayta urinib ko‘ring.':'Serverga ulanib bo‘lmadi.')}finally{clearTimeout(t)}
@@ -226,13 +290,12 @@ $('#lf').addEventListener('submit',async e=>{e.preventDefault();const b=$('#lb')
  catch(x){er.textContent=x.message==='Failed to fetch'?'Serverga ulanib bo‘lmadi.':x.message;er.hidden=false}finally{b.disabled=false;b.textContent='Kirish'}});
 function logout(expired){sessionStorage.clear();token='';role='';clearInterval(poll);closeDrawer();$('#shell').hidden=true;$('#login').hidden=false;if(expired===true){$('#le').textContent='Sessiya tugadi. Qayta kiring.';$('#le').hidden=false}}
 function start(){$('#login').hidden=true;$('#shell').hidden=false;const al=allowed();
- const items=al.map(k=>`<button class="nv" data-act="go" data-p="${k}"><span class="ic">${PAGES[k][1]}</span><span>${PAGES[k][0]}</span><span class="nb" data-nb="${k}" hidden></span></button>`).join('');
+ const items=al.map(k=>`<button class="nv" data-act="go" data-p="${k}"><span class="ic">${uiIcon(PAGES[k][1],19)}</span><span>${PAGES[k][0]}</span><span class="nb" data-nb="${k}" hidden></span></button>`).join('');
  $('#nav').innerHTML=items;
- const labels={owner:'Do‘kon egasi',administrator:'Administrator',manager:'Menejer',operator:'Operator'};
- const display=role==='owner'?'Owner':(role||'admin');
- ['side-user','top-user'].forEach(id=>{const el=$('#'+id);if(el)el.textContent=display==='Owner'?'Sora Flowers':display});
- ['side-role','top-role'].forEach(id=>{const el=$('#'+id);if(el)el.textContent=labels[role]||'Administrator'});
- ['side-avatar','top-avatar'].forEach(id=>{const el=$('#'+id);if(el)el.textContent=role==='owner'?'SF':display.slice(0,2).toUpperCase()});
+ const labels={owner:'Boshqaruv hisobi',administrator:'Administrator',manager:'Menejer',operator:'Operator'};
+ const display=role==='owner'?'Sora Flowers':(role||'Administrator');
+ ['side-user','top-user'].forEach(id=>{const el=$('#'+id);if(el)el.textContent=display});
+ ['side-role','top-role'].forEach(id=>{const el=$('#'+id);if(el)el.textContent=labels[role]||'Boshqaruv hisobi'});
  const h=location.hash.slice(1);go(al.includes(h)?h:al[0]);clearInterval(poll);poll=setInterval(()=>{if(!document.hidden)tick()},40000);tick()}
 function go(p){if(!allowed().includes(p))p=allowed()[0];page=p;if(location.hash.slice(1)!==p)history.replaceState(null,'','#'+p);$('#ttl').textContent=PAGES[p][0];
  $$('.nv,.tb').forEach(b=>b.classList.toggle('on',b.dataset.p===p));closeDrawer();window.scrollTo(0,0);load()}
@@ -362,7 +425,7 @@ function crmChips(){return SEGL.map(([k,l])=>`<button class="chip ${CR.seg===k?'
 function crmRows(d){return d.items.map(x=>`<div class="li" data-act="crmopen" data-k="${esc(x.key)}"><div class="av">${esc((x.name||'?').trim().charAt(0).toUpperCase()||'?')}</div><div class="mid"><div class="t">${esc(x.name||'Ismsiz')}${x.opt_out?' <span class="badge gr">🔕</span>':''}</div><div class="sm muted">${esc(x.phone||'telefon yo‘q')} · ${x.orders_count} ta · ${money(x.spent)} · ${dago(x.days_since_last)}</div><div class="row" style="gap:5px;margin-top:5px">${x.segments.map(s=>`<span class="badge ${SEGN[s][1]}">${SEGN[s][0]}</span>`).join('')}${x.tags.map(t=>`<span class="badge gr"># ${esc(t)}</span>`).join('')}</div></div></div>`).join('')||'<div class="empty">Mijoz topilmadi</div>'}
 async function crmList(){const d=await crmFetch();
  try{const s=await api('/api/admin/crm/summary');CR.badge=s.tasks_overdue+s.tasks_today}catch(e){}
- setView(crmShell(`<div class="col"><div class="row"><input id="crq" placeholder="🔍 Ism, telefon, teg yoki ID" value="${esc(CR.q)}" data-crm="q" style="flex:1;min-width:180px"><select data-crm="sort" style="width:auto"><option value="last" ${CR.sort==='last'?'selected':''}>Oxirgi buyurtma</option><option value="spent" ${CR.sort==='spent'?'selected':''}>Jami xarid</option><option value="orders" ${CR.sort==='orders'?'selected':''}>Buyurtmalar soni</option><option value="name" ${CR.sort==='name'?'selected':''}>Ism</option></select></div><div class="chips" id="crc">${crmChips()}</div><div class="muted sm" id="crn">${d.total} ta mijoz</div><div class="col" id="crl">${crmRows(d)}</div></div>`))}
+ setView(crmShell(`<div class="col"><div class="row"><input id="crq" placeholder="🔍 Ism, telefon, teg yoki ID" value="${esc(CR.q)}" data-crm="q" style="flex:1;min-width:180px"><div class="crm-sort" id="crm-sort"><button type="button" class="crm-sort-trigger" data-act="sorttoggle" aria-haspopup="true" aria-expanded="false"><span>${({last:'Oxirgi buyurtma',spent:'Jami xarid',orders:'Buyurtmalar soni',name:'Ism'})[CR.sort]||'Oxirgi buyurtma'}</span>${uiIcon('chevron',14)}</button><div class="crm-sort-menu" id="crm-sort-menu" role="menu" hidden>${[['last','Oxirgi buyurtma'],['spent','Jami xarid'],['orders','Buyurtmalar soni'],['name','Ism']].map(([v,t])=>`<button type="button" role="menuitem" class="${CR.sort===v?'active':''}" data-act="crmsort" data-sort="${v}"><span>${t}</span>${CR.sort===v?uiIcon('check',14):''}</button>`).join('')}</div></div></div><div class="chips" id="crc">${crmChips()}</div><div class="muted sm" id="crn">${d.total} ta mijoz</div><div class="col" id="crl">${crmRows(d)}</div></div>`))}
 async function crmRefreshList(){const d=await crmFetch();const l=$('#crl');if(!l)return;$('#crc').innerHTML=crmChips();$('#crn').textContent=d.total+' ta mijoz';l.innerHTML=crmRows(d)}
 /* --- kartochka --- */
 async function crmOpen(key){CR.cur=key;try{const x=await api('/api/admin/crm/customers/'+kq(key));crmDrawer(x)}catch(e){closeDrawer();toast('Mijoz topilmadi. Ro‘yxat yangilanmoqda.','bad');await crmRefreshList().catch(()=>{})}}
@@ -449,7 +512,8 @@ async function runGlobalSearch(query){
   const main=type==='order'?`№${item.id} · ${item.customer_name||'Mijoz'}`:type==='product'?item.name:(item.name||'Ismsiz mijoz');
   const sub=type==='order'?`${item.phone||''} · ${money(item.total)}`:type==='product'?`${money(item.price)} · ${item.category||''}`:`${item.phone||'Telefon yo‘q'} · ${item.orders_count||0} ta buyurtma`;
   const id=type==='customer'?item.key:(type==='product'?item.id:item.id);
-  return `<button class="global-result" data-act="gresult" data-type="${type}" data-id="${esc(id)}" data-q="${esc(q)}"><span class="thumb">${type==='order'?'🧾':type==='product'?'🌿':'👤'}</span><span class="mid"><span class="gr-type">${label}</span><br><span class="gr-main">${esc(main)}</span><br><span class="gr-sub">${esc(sub)}</span></span><span>↗</span></button>`;
+  const thumb=type==='product'?`<span class="thumb product-thumb">${uiIcon('products',22)}${imgSrc(item.img)?`<img src="${esc(imgSrc(item.img))}" alt="${esc(item.name||'Mahsulot')}" loading="lazy">`:''}</span>`:`<span class="thumb">${uiIcon(type==='order'?'orders':'customers',22)}</span>`;
+  return `<button class="global-result" data-act="gresult" data-type="${type}" data-id="${esc(id)}" data-q="${esc(q)}">${thumb}<span class="mid"><span class="gr-type">${label}</span><br><span class="gr-main">${esc(main)}</span><br><span class="gr-sub">${esc(sub)}</span></span><span class="gr-open">${uiIcon('chevron',14)}</span></button>`;
  }).join('');
 }
 async function showNotifications(){
@@ -470,12 +534,14 @@ async function showNotifications(){
 const ACT={
  backup:async b=>{await guard(async()=>{b.disabled=true;const r=await fetch(API+'/api/admin/backup',{headers:{'X-Admin-Key':token}});if(!r.ok){let d={};try{d=await r.json()}catch(e){}throw new Error(d.detail||'Zaxira nusxa yuklab olinmadi')}const blob=await r.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='sora_flowers_backup_'+new Date().toISOString().slice(0,10)+'.sqlite3';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);toast('Baza zaxira nusxasi yuklandi','ok')},b)},
  notifications:()=>showNotifications(),
+ sorttoggle:b=>{const menu=$('#crm-sort-menu');if(!menu)return;menu.hidden=!menu.hidden;b.setAttribute('aria-expanded',String(!menu.hidden))},
+ crmsort:async b=>{CR.sort=b.dataset.sort||'last';const menu=$('#crm-sort-menu');if(menu)menu.hidden=true;const trigger=$('.crm-sort-trigger');if(trigger){trigger.setAttribute('aria-expanded','false');trigger.querySelector('span').textContent=({last:'Oxirgi buyurtma',spent:'Jami xarid',orders:'Buyurtmalar soni',name:'Ism'})[CR.sort]}await crmRefreshList();},
  gresult:async b=>{const type=b.dataset.type,id=b.dataset.id,q=b.dataset.q||'';$('#global-results').hidden=true;$('#global-search').value='';
   if(type==='order'){OS.q=id;go('orders');await RENDER.orders();ordersView();await showOrder(id)}
   else if(type==='product'){PS.q=q;go('products')}
   else{CR.q=q;go('customers');await crmOpen(id)}
  },
- go:b=>{if(b.dataset.pay)OS.pay=true;if(b.dataset.tab)CR.tab=b.dataset.tab;go(b.dataset.p)},refresh:()=>load(),logout:()=>logout(),closeDrawer:()=>closeDrawer(),showpw:b=>{const p=$('#p');p.type=p.type==='password'?'text':'password'},
+ go:b=>{if(b.dataset.pay)OS.pay=true;if(b.dataset.tab)CR.tab=b.dataset.tab;go(b.dataset.p)},refresh:()=>load(),logout:async()=>{if(await confirmDlg('Tizimdan chiqasizmi?','Admin panel sessiyasi yopiladi.','Chiqish',true))logout()},closeDrawer:()=>closeDrawer(),showpw:b=>{const p=$('#p');p.type=p.type==='password'?'text':'password'},
  copy:b=>{const v=b.dataset.v;const ok=()=>toast('Nusxalandi ✓','ok');(navigator.clipboard&&navigator.clipboard.writeText)?navigator.clipboard.writeText(v).then(ok,ok):ok()},
  zoom:b=>{const m=$('#modal');m.innerHTML=`<div style="max-width:min(560px,96vw);max-height:92vh;overflow:auto;border-radius:16px;background:#000"><img src="${esc(b.src)}" style="width:100%;display:block" alt=""></div>`;m.hidden=false;m.onclick=()=>{m.hidden=true;m.innerHTML='';m.onclick=null}},
  order:b=>showOrder(b.dataset.id),
@@ -536,7 +602,7 @@ async function crmUpd(body){try{await api('/api/admin/crm/customers/'+kq(CR.cur)
 document.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.crm;if(!k)return;const v=e.target.value;
  if(k==='q'){CR.q=v;clearTimeout(window.__crt);window.__crt=setTimeout(()=>crmRefreshList().catch(()=>{}),250)}
  else if(k==='stext'){CR.text=v}});
-document.addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.crm;if(k==='sort'){CR.sort=e.target.value;crmRefreshList().catch(()=>{})}else if(k==='sseg'){CR.sseg=e.target.value;newCamp()}});
+document.addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.crm;if(k==='sseg'){CR.sseg=e.target.value;newCamp()}});
 
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;if(b.type==='checkbox'&&b.dataset.act==='ctoggle'){ACT.ctoggle(b);return}if(b.tagName==='LABEL'||b.tagName==='INPUT')return;const f=ACT[b.dataset.act];if(f){e.preventDefault&&b.tagName==='A'&&e.preventDefault();f(b,e)}});
 document.addEventListener('change',e=>{const b=e.target;{const a=b.dataset&&b.dataset.act;if(a==='crmopt'||a==='crmtdone')ACT[a](b)}if(b.dataset&&b.dataset.act==='ctoggle')ACT.ctoggle(b);if(b.id==='pimg'&&b.files[0]){const f=b.files[0];if(f.size>15*1024*1024){toast('Rasm 15 MB dan kichik bo‘lishi kerak','bad');b.value='';return}shrinkImg(f,1200,.85).then(d=>{pImg=d;$('#pthumb').innerHTML='<img src="'+esc(d)+'" alt="">'}).catch(x=>toast(x.message,'bad'))}if(b.dataset&&b.dataset.input==='pcat'){PS.cat=b.value;$('#pg').innerHTML=productsGrid();pcount()}});
@@ -544,6 +610,8 @@ document.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset
  if(k==='oq'){OS.q=v;$('#ol').innerHTML=ordersList()}else if(k==='pq'){PS.q=v;$('#pg').innerHTML=productsGrid();pcount()}
  else if(k==='cardprev'){const n=$('#s-cn').value.replace(/\D/g,'').replace(/(.{4})/g,'$1 ').trim();$('#pv-n').textContent=n;$('#pv-h').textContent=$('#s-ch').value}});
 
+document.addEventListener('click',e=>{if(!e.target.closest('#crm-sort')){const menu=$('#crm-sort-menu');if(menu)menu.hidden=true;const trigger=$('.crm-sort-trigger');if(trigger)trigger.setAttribute('aria-expanded','false')}});
+document.addEventListener('error',e=>{if(e.target&&e.target.matches&&e.target.matches('.global-result .thumb img'))e.target.remove()},true);
 const gsi=$('#global-search');
 if(gsi){
  gsi.addEventListener('input',()=>{clearTimeout(globalSearchTimer);globalSearchTimer=setTimeout(()=>runGlobalSearch(gsi.value),220)});
