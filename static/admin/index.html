@@ -206,6 +206,14 @@ html,body{min-width:1200px}
 @keyframes sortIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.crm-sort-menu{animation:none}}
 
+
+/* v10 visual-search admin module */
+.bars{height:170px;display:flex;align-items:flex-end;gap:8px;padding:14px 4px 0;border-bottom:1px solid var(--bd)}
+.bar{height:100%;flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px;position:relative}
+.bar i{display:block;width:min(24px,72%);min-height:3px;border-radius:9px 9px 3px 3px;background:linear-gradient(180deg,#D77B91,#B94A68);box-shadow:0 5px 12px rgba(185,74,104,.13)}
+.bar em{font-size:10px;color:var(--mu);font-style:normal;min-height:12px}.bar small{font-size:10px;color:var(--mu)}
+.vsph{object-fit:cover;box-shadow:0 6px 18px rgba(43,35,38,.08)}
+
 </style></head><body>
 <div id="login"><form class="card lg col" id="lf" autocomplete="on"><div><div class="login-brand"><svg class="ui-icon" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21c-1-5-1-8 0-12"/><path d="M12 14C6 14 4 11 4 6c5 0 8 3 8 8Z"/><path d="M12 11c0-5 3-8 8-8 0 5-3 8-8 8Z"/><path d="M12 18c-3 0-5-2-5-5 3 0 5 2 5 5Z"/></svg></div><h1>Sora Flowers</h1><div class="muted">Admin panelga kirish</div></div>
 <div><label for="u">Login</label><input id="u" autocomplete="username" value="owner"></div>
@@ -269,8 +277,8 @@ function uiIcon(name,size=19){
  return `<svg class="ui-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]||paths.brand}</svg>`;
 }
 
-const PAGES={dashboard:['Boshqaruv paneli','dashboard','dashboard'],orders:['Buyurtmalar','orders','orders'],products:['Mahsulotlar','products','products'],inventory:['Ombor','inventory','inventory'],categories:['Kategoriyalar','categories','categories'],customers:['Mijozlar · CRM','customers','customers'],reports:['Hisobotlar','reports','reports'],'gift-cards':['Gift Card','gift','gift_cards'],admins:['Administratorlar','admins','admins'],settings:['Sozlamalar','settings','settings']};
-const ROLES={owner:Object.keys(PAGES),administrator:['dashboard','products','categories','orders','inventory','customers','reports','gift-cards','settings'],manager:['dashboard','products','categories','orders','inventory','customers','reports'],operator:['dashboard','orders','customers']};
+const PAGES={dashboard:['Boshqaruv paneli','dashboard','dashboard'],orders:['Buyurtmalar','orders','orders'],products:['Mahsulotlar','products','products'],inventory:['Ombor','inventory','inventory'],categories:['Kategoriyalar','categories','categories'],customers:['Mijozlar · CRM','customers','customers'],visual:['Rasm qidiruv','search','visual'],reports:['Hisobotlar','reports','reports'],'gift-cards':['Gift Card','gift','gift_cards'],admins:['Administratorlar','admins','admins'],settings:['Sozlamalar','settings','settings']};
+const ROLES={owner:Object.keys(PAGES),administrator:['dashboard','products','categories','orders','inventory','customers','visual','reports','gift-cards','settings'],manager:['dashboard','products','categories','orders','inventory','customers','visual','reports'],operator:['dashboard','orders','customers','visual']};
 const allowed=()=>ROLES[role]||ROLES.operator;
 
 function fmtDT(s){if(!s)return'—';const d=new Date(String(s).replace(' ','T')+(/[zZ+]/.test(s)?'':'Z'));if(isNaN(d))return esc(s);return d.toLocaleString('ru-RU',{timeZone:'Asia/Tashkent',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}
@@ -302,7 +310,7 @@ function go(p){if(!allowed().includes(p))p=allowed()[0];page=p;if(location.hash.
 async function tick(){if(!allowed().includes('dashboard'))return;try{const d=await api('/api/admin/dashboard');const n=(d.new_orders||0),pp=(d.pending_payments||0);
  $$('[data-nb="orders"]').forEach(e=>{const s=n+pp;e.textContent=s;e.hidden=!s});const nd=$('#top-notice');if(nd)nd.hidden=!(n+pp);document.title=(n+pp?'('+(n+pp)+') ':'')+'Sora Flowers — Admin';
  const key=n+'/'+pp;if(lastAlert!==null&&(n>(lastAlert.n)||pp>(lastAlert.p))){toast('🔔 Yangi buyurtma yoki to‘lov keldi!','ok');beep();if(page==='orders')load(true);if(page==='dashboard')load(true)}lastAlert={n,p:pp}}catch(e){}
- try{const s=await api('/api/admin/crm/summary');const q=s.tasks_overdue+s.tasks_today;$$('[data-nb="customers"]').forEach(e=>{e.textContent=q;e.hidden=!q})}catch(e){}}
+ try{const s=await api('/api/admin/crm/summary');const q=s.tasks_overdue+s.tasks_today;$$('[data-nb="customers"]').forEach(e=>{e.textContent=q;e.hidden=!q});$$('[data-nb="visual"]').forEach(e=>{e.textContent=s.vs_leads_new||0;e.hidden=!s.vs_leads_new})}catch(e){}}
 function beep(){try{const a=new (window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.frequency.value=880;g.gain.value=.05;o.connect(g);g.connect(a.destination);o.start();setTimeout(()=>{try{o.stop()}catch(e){};Promise.resolve(a.close()).catch(()=>{})},160)}catch(e){}}
 /* ---------- drawer / modal ---------- */
 function openDrawer(title,html){$('#dt').textContent=title;$('#dbody').innerHTML=html;$('#drawer').hidden=false;document.body.style.overflow='hidden'}
@@ -472,6 +480,44 @@ async function crmDo(dry,keys){const text=(keys?$('#qtext'):$('#stext')).value.t
 function crmBanner(s){if(!s)return'';const c=s.counts||{},t=s.tasks_today,o=s.tasks_overdue;if(!(t||o||c.care||c.birthday))return'';
  return `<div class="card" data-act="go" data-p="customers" data-tab="tasks" style="cursor:pointer;margin-bottom:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>📋 CRM:</b>${t?`<span class="badge wa">Bugun ${t} ta vazifa</span>`:''}${o?`<span class="badge bad">${o} ta muddati o‘tgan</span>`:''}${c.care?`<span class="badge ok">🌿 ${c.care} ta eslatma kerak</span>`:''}${c.birthday?`<span class="badge wa">🎂 ${c.birthday} ta tug‘ilgan kun</span>`:''}</div>`}
 /* --- reports --- */
+/* --- Rasm qidiruv --- */
+const VT={tab:'report',days:30,lf:'new'};
+const VSTAT={exact:['Topildi','ok'],similar:['O‘xshash','wa'],sold_out:['Tugagan','wa'],none:['Yo‘q','bad'],not_plant:['O‘simlik emas','gr'],error:['Xato','bad'],limited:['Limit','gr'],disabled:['O‘chiq','gr']};
+const canCfg=()=>['owner','administrator'].includes(role);
+function vsShell(body){return `<div class="col"><div class="chips">${[['report','📊 Hisobot'],['leads','📨 So‘rovlar'+(VT.n?` <span class="badge bad">${VT.n}</span>`:'')]].concat(canCfg()?[['settings','⚙ Sozlamalar']]:[]).map(([k,l])=>`<button class="chip ${VT.tab===k?'on':''}" data-act="vstab" data-t="${k}">${l}</button>`).join('')}</div><div id="vsb">${body}</div></div>`}
+RENDER.visual=async()=>{if(VT.tab==='settings'&&!canCfg())VT.tab='report';if(VT.tab==='leads')await vsLeads();else if(VT.tab==='settings')await vsSettings();else await vsReport()};
+async function vsReport(){const d=await api('/api/admin/vs/summary?days='+VT.days);VT.n=d.leads_new;
+ const found=(d.by_status.exact||0)+(d.by_status.similar||0)+(d.by_status.sold_out||0),none=d.by_status.none||0;
+ const stat=(l,v,c)=>`<div class="card stat"><div class="l">${l}</div><div class="v" ${c?`style="color:var(${c})"`:''}>${v}</div></div>`;
+ const days=[];const t0=Date.now()+5*3600e3;for(let i=13;i>=0;i--)days.push(new Date(t0-i*864e5).toISOString().slice(0,10));
+ const dm=Object.fromEntries(d.daily.map(x=>[x.d,x.n]));const mx=Math.max(1,...days.map(k=>dm[k]||0));
+ const bars=days.map(k=>`<div class="bar"><em>${dm[k]||''}</em><i style="height:${Math.max(3,Math.round((dm[k]||0)/mx*100))}%"></i><small>${k.slice(8)}</small></div>`).join('');
+ const warn=!d.key_set?`<div class="card" style="border-color:var(--bad)"><h3 style="color:var(--bad)">⚠️ AI kaliti sozlanmagan</h3><div class="sm" style="margin-top:6px">Rasm bo‘yicha qidiruv ishlashi uchun Render’da <b>ANTHROPIC_API_KEY</b> o‘zgaruvchisini qo‘shing (Render → Environment). Kalit paneldan kiritilmaydi — xavfsizlik uchun faqat serverda saqlanadi. Kalit bo‘lmaguncha mijoz rasmi “Operatorga yuborish” orqali sizga keladi.</div></div>`:'';
+ setView(vsShell(`<div class="col">${warn}<div class="chips">${[7,30,90].map(n=>`<button class="chip ${VT.days===n?'on':''}" data-act="vsdays" data-n="${n}">${n} kun</button>`).join('')}</div>
+ <div class="grid gs">${stat('Qidiruvlar',d.total)}${stat('Topildi',found,'--ok')}${stat('Katalogda yo‘q',none,'--bad')}${stat('Operatorga yuborilgan',d.leads)}${stat('Kutayotganlar',d.waitlist)}${stat('Taxminiy xarajat','$'+d.est_cost_usd)}</div>
+ <div class="card"><div class="row"><h3>Oxirgi 14 kun</h3><span class="muted sm right">qidiruvlar soni</span></div><div class="bars">${bars}</div></div>
+ <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(290px,1fr))"><div class="card"><h3 style="margin-bottom:4px">🔎 Qidirilgan, lekin yo‘q gullar</h3><div class="muted sm" style="margin-bottom:8px">Mijozlar so‘rayotgan, katalogda yo‘q gullar — nimani olib kelish kerakligini ko‘rsatadi.</div>${d.missing.map(m=>`<div class="row sm" style="justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--bd)"><span data-notr>${esc(m.label)}</span><span class="badge bad">${m.n} marta</span></div>`).join('')||'<div class="muted sm">Hozircha yo‘q ✓</div>'}</div>
+ <div class="card"><h3 style="margin-bottom:8px">⭐ Ko‘p topilgan gullar</h3>${d.top_found.map(m=>`<div class="row sm" style="justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--bd)"><span>${esc(m.name)}</span><b>${m.n}</b></div>`).join('')||'<div class="muted sm">Ma’lumot yo‘q</div>'}</div></div>
+ ${d.errors.length?`<div class="card"><h3 style="margin-bottom:6px">⚠️ Xatolar</h3>${d.errors.map(e=>`<div class="sm" style="padding:4px 0"><b>${e.n}×</b> ${esc(e.error)}</div>`).join('')}</div>`:''}
+ <div class="muted sm">Model: <b>${esc(d.model)}</b> · Tokenlar: ${d.tokens_in.toLocaleString('ru-RU')} kirish / ${d.tokens_out.toLocaleString('ru-RU')} chiqish</div></div>`))}
+async function vsLeads(){const d=await api('/api/admin/vs/leads?status='+VT.lf);VT.n=d.items.filter(x=>x.status==='new').length||VT.n;
+ setView(vsShell(`<div class="col"><div class="chips">${[['new','Yangi'],['done','Bajarilgan'],['all','Hammasi']].map(([k,l])=>`<button class="chip ${VT.lf===k?'on':''}" data-act="vslf" data-f="${k}">${l}</button>`).join('')}</div>
+ ${d.items.map(x=>`<div class="card col" style="gap:10px"><div class="row" style="align-items:flex-start;gap:12px">${x.has_photo?`<img class="vsph" data-lead="${x.id}" alt="Mijoz rasmi" data-act="zoom" style="width:96px;height:96px;object-fit:cover;border-radius:14px;background:var(--soft);cursor:zoom-in;flex:none">`:'<div class="thumb" style="width:96px;height:96px">📷</div>'}<div style="flex:1;min-width:0"><div class="b">№${x.id} · <span data-notr>${esc(x.user_name||x.user_key)}</span></div><div class="sm muted">${fmtDT(x.created_at)}</div><div class="sm" style="margin-top:4px">AI taxmini: <b data-notr>${esc(x.label||'—')}</b></div><div class="row" style="gap:6px;margin-top:6px"><span class="badge ${(VSTAT[x.search_status]||['','gr'])[1]}">${(VSTAT[x.search_status]||[x.search_status])[0]}</span><span class="badge ${x.status==='new'?'bad':'ok'}">${x.status==='new'?'Yangi':'Bajarildi'}</span></div></div></div>
+  <div class="row" style="gap:8px">${x.username?`<a class="btn g s" target="_blank" rel="noopener" href="https://t.me/${esc(x.username)}">✈️ @${esc(x.username)}</a>`:`<a class="btn g s" href="tg://user?id=${esc(x.user_key)}">✈️ Telegramda ochish</a>`}${x.phone?`<a class="btn g s" href="tel:${esc(x.phone)}">📞 ${esc(x.phone)}</a>`:''}</div>
+  ${x.status==='new'?`<div class="row"><input id="vn-${x.id}" placeholder="Izoh (masalan: topib berdik)" style="flex:1;min-width:150px" value="${esc(x.note||'')}" maxlength="300"><button class="btn ok s" data-act="vsdone" data-id="${x.id}">✔ Bajarildi</button></div>`:`<div class="row sm muted" style="justify-content:space-between"><span>${esc(x.note||'')} ${x.handled_by?`· ${esc(x.handled_by)}`:''}</span><button class="btn g s" data-act="vsreopen" data-id="${x.id}">Qayta ochish</button></div>`}</div>`).join('')||'<div class="empty">So‘rov yo‘q</div>'}</div>`));
+ $$('img[data-lead]').forEach(async im=>{try{const r=await fetch(API+'/api/admin/vs/photo/'+im.dataset.lead,{headers:{'X-Admin-Key':token}});if(!r.ok)throw 0;im.src=URL.createObjectURL(await r.blob())}catch(e){im.replaceWith(Object.assign(document.createElement('div'),{className:'thumb',textContent:'📷'}))}})}
+async function vsSettings(){const c=await api('/api/admin/vs/settings');
+ setView(vsShell(`<div class="col"><div class="card col"><h3>📷 Rasm bo‘yicha qidiruv</h3>
+ <label class="row" style="gap:10px;font-size:14px;color:var(--tx);margin:0">${sw('id="vs-en"',c.enabled)}Yoqilgan (mini app’da kamera tugmasi ko‘rinadi)</label>
+ <div class="grid g2">${field('“Aynan shu” chegarasi (%)',`<input id="vs-ex" type="number" min="0" max="100" value="${c.exact_min}">`)}${field('“O‘xshash” chegarasi (%)',`<input id="vs-si" type="number" min="0" max="100" value="${c.similar_min}">`)}${field('Bir mijozga soatiga (qidiruv)',`<input id="vs-ph" type="number" min="1" value="${c.per_hour}">`)}${field('Kuniga umumiy limit',`<input id="vs-dc" type="number" min="1" value="${c.daily_cap}">`)}</div>
+ <div class="muted sm">Chegara yuqori bo‘lsa, AI faqat juda ishonchli bo‘lganda “bor” deydi. Tavsiya: 75 va 50. Past qiymatlar noto‘g‘ri “bor” javoblarini ko‘paytiradi.</div>
+ ${field('Model (bo‘sh = standart claude-haiku-5-5)',`<input id="vs-md" value="${esc(c.model||'')}" placeholder="claude-haiku-5-5" maxlength="60">`)}
+ <div class="grid g2">${field('Narx: kirish ($ / 1 mln token)',`<input id="vs-pi" type="number" step="0.01" min="0" value="${c.price_in}">`)}${field('Narx: chiqish ($ / 1 mln token)',`<input id="vs-po" type="number" step="0.01" min="0" value="${c.price_out}">`)}</div>
+ <div class="muted sm">Narxlar faqat hisobotdagi taxminiy xarajat uchun. Haqiqiy narxni Anthropic Console’dan tekshiring.</div>
+ <button class="btn" data-act="vssave">Saqlash</button></div>
+ <div class="card col"><h3>🔑 API kaliti</h3><div class="sm">Kalit Render → Environment → <b>ANTHROPIC_API_KEY</b> orqali beriladi (paneldan kiritilmaydi). Kalitni olish: console.anthropic.com.</div><div class="row"><button class="btn g s" data-act="vstest">Kalitni va modelni tekshirish</button><span id="vsres" class="sm"></span></div></div></div>`))}
+
+
 RENDER.reports=async()=>{const d=await api('/api/admin/reports');const m={};(d.by_status||[]).forEach(x=>{const n=stn(x.status);m[n]=m[n]||{count:0,total:0};m[n].count+=x.count;m[n].total+=x.total});const mx=Math.max(1,...Object.values(m).map(x=>x.count)),tp=d.top_products||[],tm=Math.max(1,...tp.map(x=>x.quantity));
  setView(`<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))"><div class="card"><h3 style="margin-bottom:8px">Status bo‘yicha buyurtmalar</h3>${Object.entries(m).map(([s,x])=>`<div class="hb" style="grid-template-columns:130px 1fr 90px"><span>${s}</span><div class="tr"><i style="width:${x.count/mx*100}%"></i></div><b style="text-align:right">${x.count} · ${x.total<1000?money(x.total):Math.round(x.total/1000)+'k'}</b></div>`).join('')||'<div class="empty">Ma’lumot yo‘q</div>'}</div>
  <div class="card"><h3 style="margin-bottom:8px">Ko‘p sotilgan mahsulotlar</h3>${tp.map(x=>`<div class="hb" style="grid-template-columns:1fr 70px 30px;"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.name)}</span><div class="tr"><i style="width:${x.quantity/tm*100}%"></i></div><b>${x.quantity}</b></div>`).join('')||'<div class="empty">Hali ma’lumot yo‘q</div>'}</div></div>`)};
@@ -603,6 +649,14 @@ document.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset
  if(k==='q'){CR.q=v;clearTimeout(window.__crt);window.__crt=setTimeout(()=>crmRefreshList().catch(()=>{}),250)}
  else if(k==='stext'){CR.text=v}});
 document.addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.crm;if(k==='sseg'){CR.sseg=e.target.value;newCamp()}});
+
+Object.assign(ACT,{
+ vstab:b=>{VT.tab=b.dataset.t;load()},vsdays:b=>{VT.days=+b.dataset.n;load()},vslf:b=>{VT.lf=b.dataset.f;load()},
+ vsdone:b=>guard(async()=>{const id=b.dataset.id;await api('/api/admin/vs/leads/'+id,{method:'PUT',body:JSON.stringify({status:'done',note:($('#vn-'+id)||{}).value||''})});toast('Bajarildi ✓','ok');await load();tick()},b),
+ vsreopen:b=>guard(async()=>{await api('/api/admin/vs/leads/'+b.dataset.id,{method:'PUT',body:JSON.stringify({status:'new'})});await load();tick()},b),
+ vssave:b=>guard(async()=>{const n=i=>Number($('#'+i).value);const o={enabled:$('#vs-en').checked,exact_min:n('vs-ex'),similar_min:n('vs-si'),per_hour:n('vs-ph'),daily_cap:n('vs-dc'),model:$('#vs-md').value.trim(),price_in:n('vs-pi'),price_out:n('vs-po')};await api('/api/admin/vs/settings',{method:'PUT',body:JSON.stringify(o)});toast('Sozlamalar saqlandi ✓','ok')},b),
+ vstest:b=>guard(async()=>{const r=$('#vsres');r.textContent='Tekshirilmoqda…';const d=await api('/api/admin/vs/test',{method:'POST'});r.innerHTML=d.ok?`<span style="color:var(--ok)">✅ Ishlayapti (${esc(d.model)}, ${d.ms} ms)</span>`:`<span style="color:var(--bad)">❌ ${esc(d.message)} (${esc(d.kind)})</span>`},b)
+});
 
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;if(b.type==='checkbox'&&b.dataset.act==='ctoggle'){ACT.ctoggle(b);return}if(b.tagName==='LABEL'||b.tagName==='INPUT')return;const f=ACT[b.dataset.act];if(f){e.preventDefault&&b.tagName==='A'&&e.preventDefault();f(b,e)}});
 document.addEventListener('change',e=>{const b=e.target;{const a=b.dataset&&b.dataset.act;if(a==='crmopt'||a==='crmtdone')ACT[a](b)}if(b.dataset&&b.dataset.act==='ctoggle')ACT.ctoggle(b);if(b.id==='pimg'&&b.files[0]){const f=b.files[0];if(f.size>15*1024*1024){toast('Rasm 15 MB dan kichik bo‘lishi kerak','bad');b.value='';return}shrinkImg(f,1200,.85).then(d=>{pImg=d;$('#pthumb').innerHTML='<img src="'+esc(d)+'" alt="">'}).catch(x=>toast(x.message,'bad'))}if(b.dataset&&b.dataset.input==='pcat'){PS.cat=b.value;$('#pg').innerHTML=productsGrid();pcount()}});
